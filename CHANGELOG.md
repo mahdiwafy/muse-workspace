@@ -2,6 +2,20 @@
 
 Semua perubahan penting Muse Workspace dicatat di sini. Susunannya mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/), dan nomor versinya mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [0.6.0] - 2026-12-21
+
+- Daftar akun menampilkan jumlah balasan yang belum dibaca dan menyediakan filter **Belum dibaca**. Balasan baru yang terdeteksi pada sesi terbuka ditandai meskipun notifikasi dimatikan.
+- Panel anggota grup menampilkan giliran, proses menjawab, persetujuan, dan balasan baru. Klik **Balasan baru** untuk membaca jawaban anggota.
+- Notifikasi Windows membuka akun atau grup yang terkait.
+- Gunakan **Perbarui katalog** untuk memuat produk Premium terbaru tanpa memasang versi aplikasi baru.
+
+## Android 0.1.0-beta08 - 2026-12-21
+
+- Lencana balasan baru tampil di daftar akun dan tab **Chat**. Aplikasi mendeteksi balasan di tiga sesi akun terakhir yang masih terbuka.
+- Kartu grup menampilkan giliran, proses menjawab, persetujuan, dan balasan baru. Ketuk kartu untuk membaca jawaban, atau pilih **Buka Muse** untuk membuka halaman anggota.
+- Ketuk notifikasi untuk membuka akun atau grup yang terkait.
+- **Perbarui katalog** memuat produk Premium terbaru langsung dari aplikasi.
+
 ## [0.5.0] - 2026-12-21
 
 - Grup menampilkan satu panel per anggota. Susunan baris dan kolom menyesuaikan jumlah anggota dan lebar layar.
@@ -103,6 +117,7 @@ Rilis pertama untuk Windows 10 dan 11.
 - Skills, prompt cepat, tugas terjadwal, ekspor obrolan, notifikasi Windows, dan backup terenkripsi.
 - VPN khusus jendela Muse lewat WireGuard atau proxy.
 
+[0.6.0]: https://github.com/ncholis/muse-workspace/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/ncholis/muse-workspace/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/ncholis/muse-workspace/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ncholis/muse-workspace/compare/v0.2.0...v0.3.0

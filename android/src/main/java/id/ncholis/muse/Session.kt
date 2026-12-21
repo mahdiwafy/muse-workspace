@@ -122,7 +122,7 @@ class Session(private val context: Context, private val profile: String, val sav
 
     var approval = false
         private set
-    suspend fun observe(onlyQuota: Boolean = false, notify: Boolean = true) {
+    suspend fun observe(onlyQuota: Boolean = false, onReply: ((String) -> Unit)? = null) {
         var previousReply: String? = null
         var watching = false
         var seenApproval = false
@@ -130,10 +130,11 @@ class Session(private val context: Context, private val profile: String, val sav
         var nextQuota = 0L
         val read = if (onlyQuota) "" else script("read_chat").replace("__LIMIT__", "80")
         while (true) {
-            delay(if (ready && !sending && !watching && notify && !onlyQuota) 3000L else 1500L)
+            delay(if (ready && !sending && !watching && onReply != null && !onlyQuota) 3000L else 1500L)
             if (!loaded || switching) continue
             if (lastPage != generation) {
                 watching = false
+                previousReply = null
                 seenApproval = false
                 lastPage = generation
                 nextQuota = 0
@@ -163,11 +164,11 @@ class Session(private val context: Context, private val profile: String, val sav
                 approval = chat.optBoolean("pendingApproval")
                 val working = chat.optBoolean("working")
                 if (working || approval) ready = false
-                if (notify) {
+                if (onReply != null) {
                     val reply = messages.lastOrNull()?.takeUnless { it.user }?.id
-                    if (approval && !seenApproval) alert(context, "Muse menunggu persetujuan.")
+                    if (approval && !seenApproval) alert(context, "Muse menunggu persetujuan.", profile)
                     if (watching && !working && !approval && reply != null && reply != previousReply) {
-                        alert(context, "Balasan Muse sudah tersedia.")
+                        onReply(reply)
                         watching = false
                     }
                     if (working || messages.lastOrNull()?.user == true) watching = true

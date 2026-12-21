@@ -29,7 +29,7 @@ use muse_core::{
     new_id, quota, skills,
     store::{self, StoreError},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, HashMap},
@@ -119,6 +119,7 @@ pub struct App<E> {
     pub group_turns: tokio::sync::Semaphore,
     /// Kapan tiap grup terakhir dibuka di web.
     groups_seen: Mutex<HashMap<String, i64>>,
+    unread: Mutex<HashMap<String, Unread>>,
     /// Dipegang selama pengaturan VPN diterapkan.
     applying: tokio::sync::Mutex<()>,
 }
@@ -139,6 +140,7 @@ impl<E: Engine> App<E> {
             running: Mutex::default(),
             group_turns: tokio::sync::Semaphore::new(2),
             groups_seen: Mutex::default(),
+            unread: Mutex::default(),
             applying: tokio::sync::Mutex::default(),
         }))
     }
@@ -166,18 +168,26 @@ impl<E: Engine> App<E> {
     }
 
     async fn check_alerts(&self) {
-        for (id, alert) in self.engine.alerts().await {
+        for crate::engine::ActivityAlert { account: id, group, event, seen } in self.engine.alerts().await {
             let Ok(account) = self.account(&id) else { continue };
-            let hash = format!("akun={id}");
-            match alert {
+            let hash = group.map_or_else(|| format!("akun={id}"), |id| format!("grup={id}"));
+            match event {
                 Alert::Replied(text) => {
-                    self.notify(&format!("{}: Muse sudah membalas", account.alias), &text, &hash)
+                    let mut unread = self.unread.lock().unwrap();
+                    let entry = unread.entry(id).or_default();
+                    entry.count = entry.count.saturating_add(1);
+                    entry.revision = new_id();
+                    drop(unread);
+                    if !seen {
+                        self.notify(&format!("{}: Muse sudah membalas", account.alias), &text, &hash);
+                    }
                 }
-                Alert::NeedsApproval => self.notify(
+                Alert::NeedsApproval if !seen => self.notify(
                     &format!("{}: Muse menunggu persetujuan", account.alias),
                     "Buka untuk memeriksa aksinya.",
                     &hash,
                 ),
+                Alert::NeedsApproval => {}
             }
         }
     }
@@ -301,6 +311,8 @@ pub fn router<E: Engine>(app: Arc<App<E>>) -> Router {
         .route("/accounts/{id}/new-chat", post(new_chat))
         .route("/accounts/{id}/main-chat", post(main_chat))
         .route("/accounts/{id}/chat", get(read_chat).post(send_chat))
+        .route("/unread", get(unread))
+        .route("/accounts/{id}/read", post(mark_read))
         .route("/accounts/{id}/continue", post(continue_chat))
         .route("/accounts/{id}/view", get(view))
         .route("/accounts/{id}/fill", post(fill_chat))
@@ -469,6 +481,33 @@ async fn state<E: Engine>(
     }))
 }
 
+#[derive(Clone, Default, Serialize)]
+struct Unread {
+    count: u32,
+    revision: String,
+}
+
+async fn unread<E: Engine>(State(app): Shared<E>) -> Json<HashMap<String, Unread>> {
+    Json(app.unread.lock().unwrap().clone())
+}
+
+#[derive(Deserialize)]
+struct MarkRead {
+    revision: String,
+}
+
+async fn mark_read<E: Engine>(
+    State(app): Shared<E>,
+    Path(id): Path<String>,
+    Json(body): Json<MarkRead>,
+) -> Outcome {
+    let mut unread = app.unread.lock().unwrap();
+    if unread.get(&id).is_some_and(|entry| entry.revision == body.revision) {
+        unread.remove(&id);
+    }
+    done()
+}
+
 async fn pairing<E: Engine>(State(app): Shared<E>) -> Outcome {
     let host = app.remote_host.lock().unwrap().clone();
     let code = app.new_code();
@@ -548,6 +587,7 @@ async fn remove_account<E: Engine>(State(app): Shared<E>, Path(id): Path<String>
     })?;
     app.apply_network().await;
     app.locks.lock().unwrap().remove(&id);
+    app.unread.lock().unwrap().remove(&id);
     done()
 }
 

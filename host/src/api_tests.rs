@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    engine::{Chat, EngineError, Message},
+    engine::{ActivityAlert, Chat, EngineError, Message},
     view::Input,
 };
 use axum::{
@@ -42,7 +42,7 @@ struct Fake {
     silent: Mutex<Option<String>>,
     slow: AtomicBool,
     group_open: AtomicBool,
-    pending: Mutex<Vec<(String, Alert)>>,
+    pending: Mutex<Vec<ActivityAlert>>,
     vpn_asked: Mutex<Vec<String>>,
     vpn_ready: AtomicBool,
     shown: Mutex<Vec<String>>,
@@ -155,7 +155,7 @@ impl Engine for Fake {
         self.check()?;
         Ok(vec![Task { title: "Cek laporan".into(), repeat: "Daily".into(), ..Default::default() }])
     }
-    async fn alerts(&self) -> Vec<(String, Alert)> {
+    async fn alerts(&self) -> Vec<ActivityAlert> {
         std::mem::take(&mut self.pending.lock().unwrap())
     }
     async fn warm_up(&self, _: Vec<String>) {}
@@ -783,7 +783,12 @@ async fn group_members_are_checked() {
 async fn alerts_name_the_account_and_respect_mute() {
     let c = Client::new().await;
     let id = c.add("Kerja").await;
-    let reply = || (id.clone(), Alert::Replied("x".repeat(500)));
+    let reply = || ActivityAlert {
+        account: id.clone(),
+        group: None,
+        event: Alert::Replied("x".repeat(500)),
+        seen: false,
+    };
     c.app.engine.pending.lock().unwrap().push(reply());
     c.app.check_alerts().await;
     let toast = c.app.engine.toasts.lock().unwrap().pop().unwrap();
@@ -792,10 +797,31 @@ async fn alerts_name_the_account_and_respect_mute() {
         ("Kerja: Muse sudah membalas", 160, format!("akun={id}"))
     );
 
+    let other = c.add("Riset").await;
+    let group =
+        c.post("/api/groups", json!({ "name": "Tim", "mode": "parallel", "members": [id, other] })).await;
+    let group_id = group.json()["id"].as_str().unwrap().to_owned();
+    c.app.engine.pending.lock().unwrap().push(ActivityAlert {
+        account: id.clone(),
+        group: Some(group_id.clone()),
+        event: Alert::NeedsApproval,
+        seen: false,
+    });
+    c.app.check_alerts().await;
+    assert_eq!(c.app.engine.toasts.lock().unwrap().pop().unwrap().2, format!("grup={group_id}"));
+
     assert_eq!(c.call("PATCH", "/api/settings", Some(json!({ "mute": true }))).await.status, 200);
+    let unread = c.call("GET", "/api/unread", None).await.json();
+    assert_eq!(unread[&id]["count"], 1);
     c.app.engine.pending.lock().unwrap().push(reply());
     c.app.check_alerts().await;
     assert!(c.app.engine.toasts.lock().unwrap().is_empty());
+    let path = format!("/api/accounts/{id}/read");
+    c.post(&path, json!({ "revision": unread[&id]["revision"] })).await;
+    let unread = c.call("GET", "/api/unread", None).await.json();
+    assert_eq!(unread[&id]["count"], 2);
+    c.post(&path, json!({ "revision": unread[&id]["revision"] })).await;
+    assert_eq!(c.call("GET", "/api/unread", None).await.json(), json!({}));
 }
 
 #[tokio::test]

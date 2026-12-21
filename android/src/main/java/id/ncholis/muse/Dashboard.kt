@@ -50,6 +50,7 @@ fun SharedPreferences.account(id: String) = Account(
 @Composable
 fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Boolean,
     dark: Boolean, toggle: () -> Unit, tab: Int, showTab: (Int) -> Unit,
+    groupId: String?, openGroup: (String?) -> Unit,
     refreshed: () -> Unit, add: () -> Unit, open: (String) -> Unit) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
@@ -60,9 +61,18 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
     var revision by remember { mutableIntStateOf(0) }
     val all = remember(ids, revision) { ids.map { prefs.account(it) } }
     val usable = all.filter { multi || it.id == "default" }
+    var unread by remember(ids) { mutableStateOf(ids.filter { prefs.contains("unread-$it") }.toSet()) }
+    DisposableEffect(prefs, ids) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key.startsWith("unread-")) unread = ids.filter { prefs.contains("unread-$it") }.toSet()
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     val drafts = (LocalContext.current as MainActivity).drafts
     val best = bestAccount(usable)
     val last = usable.find { it.id == prefs.getString("last", null) } ?: best ?: usable.firstOrNull()
+    val chatTarget = last?.takeIf { it.id in unread } ?: usable.firstOrNull { it.id in unread } ?: last
     val accent = if (dark) Color(0xFFFF945F) else Color(0xFFAE400E)
     var queue by remember { mutableStateOf(emptyList<String>()) }
     var failed by remember { mutableIntStateOf(0) }
@@ -115,7 +125,7 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
             TextButton({ showTab(5) }) { Text("Atur VPN") }
         }
     } else if (tab == 2) {
-        Groups(prefs, connected)
+        Groups(prefs, connected, groupId, openGroup)
     } else if (tab == 3) {
         Skills(prefs)
     } else if (tab == 4) {
@@ -214,7 +224,7 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
                     Modifier.padding(16.dp), color = c.onSurfaceVariant)
             }
             items(visible, key = { it.id }) { a ->
-                AccountRow(a, expanded == a.id, a in usable, updating == a.id, accent, recent == a.id,
+                AccountRow(a, expanded == a.id, a in usable, updating == a.id, accent, recent == a.id, a.id in unread,
                     { expanded = if (expanded == a.id) null else a.id },
                     { queue = emptyList(); if (blocked) showTab(5) else open(a.id) },
                     { name, tags, pinned ->
@@ -252,16 +262,22 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             listOf("Akun", "Chat", "Grup", "Skills", "Tugas", "Setelan").forEachIndexed { i, title ->
                 val ink = if (i == tab) accent else c.onSurfaceVariant
-                Column(Modifier.weight(1f).clickable(enabled = i != 1 || last != null) {
-                    if (i == 1 && last != null) {
+                Column(Modifier.weight(1f).clickable(enabled = i != 1 || chatTarget != null) {
+                    if (i == 1 && chatTarget != null) {
                         queue = emptyList()
-                        if (blocked) showTab(5) else open(last.id)
+                        if (blocked) showTab(5) else open(chatTarget.id)
                     } else {
                         queue = emptyList()
                         showTab(i)
                     }
                 }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(listOf(Icons.AutoMirrored.Filled.List, Icons.Default.Email, Icons.Default.Person, Icons.Default.Star, Icons.Default.CheckCircle, Icons.Default.Settings)[i], null, tint = ink)
+                    BadgedBox(badge = {
+                        if (i == 1 && unread.isNotEmpty()) Badge {
+                            Text(unread.size.toString(), Modifier.semantics { contentDescription = "${unread.size} akun belum dibaca" })
+                        }
+                    }) {
+                        Icon(listOf(Icons.AutoMirrored.Filled.List, Icons.Default.Email, Icons.Default.Person, Icons.Default.Star, Icons.Default.CheckCircle, Icons.Default.Settings)[i], null, tint = ink)
+                    }
                     Text(title, style = t.labelSmall, color = ink)
                 }
             }
@@ -286,7 +302,7 @@ private fun RefreshAccount(id: String, prefs: SharedPreferences, done: (Boolean)
 }
 
 @Composable
-fun AccountAvatar(a: Account) {
+fun AccountAvatar(a: Account, unread: Boolean = false) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val percent = a.percent
@@ -299,12 +315,13 @@ fun AccountAvatar(a: Account) {
         }
         if (percent != null) Box(Modifier.align(Alignment.BottomEnd).size(11.dp)
             .background(Color(0xFF21A47E), CircleShape).border(2.dp, c.background, CircleShape))
+        if (unread) Badge(Modifier.align(Alignment.TopEnd).semantics { contentDescription = "Balasan belum dibaca" })
     }
 }
 
 @Composable
 private fun AccountRow(a: Account, expanded: Boolean, enabled: Boolean, updating: Boolean,
-    accent: Color, recent: Boolean, expand: () -> Unit, open: () -> Unit,
+    accent: Color, recent: Boolean, unread: Boolean, expand: () -> Unit, open: () -> Unit,
     save: (String, String, Boolean) -> Unit, all: List<Account>, canDelete: Boolean, canRefresh: Boolean,
     refresh: () -> Unit, affected: () -> List<GroupChange>, remove: () -> Unit) {
     val c = MaterialTheme.colorScheme
@@ -323,7 +340,7 @@ private fun AccountRow(a: Account, expanded: Boolean, enabled: Boolean, updating
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).clickable(enabled, onClick = open).padding(start = 12.dp, top = 16.dp, bottom = 16.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                AccountAvatar(a)
+            AccountAvatar(a, unread)
                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                     Text(a.name, style = t.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(when {

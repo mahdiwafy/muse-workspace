@@ -32,7 +32,7 @@ internal fun SharedPreferences.removeAccount(id: String, drafts: Drafts) {
     if (id !in ids) return
     val editor = edit().putStringSet("ids", ids - id).remove(id)
     if (getString("last", null) == id) editor.remove("last")
-    for (field in listOf("tags", "pin", "quota", "extra", "reset", "time", "stale")) editor.remove("$field-$id")
+    for (field in listOf("tags", "pin", "quota", "extra", "reset", "time", "stale", "unread")) editor.remove("$field-$id")
     for (group in affectedGroups(id)) {
         if (group.remaining.size < 2) editor.remove(group.key)
         else editor.putString(group.key, JSONArray(listOf(group.name) + group.remaining).toString())

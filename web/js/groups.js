@@ -15,6 +15,7 @@ let groupHistory = [];
 let groupApprovals = [];
 const autoOpenedMembers = new Set();
 const groupTiles = new Map();
+const groupRepliesRead = new Map();
 // Samakan dengan MAX_VIEWS di muse.rs agar jendela ketiga tersedia untuk pekerjaan grup.
 const GROUP_LIVE_LIMIT = 2;
 const group = () => state.groups.find((g) => g.id === groupId);
@@ -86,6 +87,7 @@ function renderMemberGrid(g) {
     face.setAttribute('aria-hidden', 'true');
     if (!account) face.querySelector('i').remove();
     const heading = h('h3', { textContent: name, title: name });
+    const progress = h('span', { className: 'group-progress meta', role: 'status' });
     const history = h('div', { className: 'group-tile-text', tabIndex: 0, ariaLabel: `Percakapan ${name}`, hidden: Boolean(account) });
     const noticeText = h('p', {});
     const noticeAction = h('button', { type: 'button' });
@@ -101,11 +103,12 @@ function renderMemberGrid(g) {
           closeGroupMember(tile);
           openGroupMember(id);
         } else closeGroupMember(tile, true);
+        readGroupReply(tile);
       },
     }) : null;
     const element = h('article', { className: 'group-tile', ariaLabel: name },
       h('header', {}, h('div', { className: 'group-tile-member' }, face,
-        h('div', {}, heading, h('p', { className: 'meta', textContent: kind }))), toggle),
+        h('div', {}, heading, h('p', { className: 'meta', textContent: kind }), progress)), toggle),
       note, history, area);
     const notice = (text, label, action) => {
       note.hidden = !text;
@@ -113,7 +116,13 @@ function renderMemberGrid(g) {
       noticeAction.hidden = !action;
       if (action) Object.assign(noticeAction, { textContent: label, onclick: guard(action) });
     };
-    groupTiles.set(id, { id, name, history, area, placeholder, hint, toggle, notice, viewer: null, waitingLogin: false, textMode: false });
+    const tile = { id, name, history, area, placeholder, hint, toggle, notice, progress, viewer: null, waitingLogin: false, textMode: false };
+    progress.onclick = () => {
+      closeGroupMember(tile, Boolean(tile.toggle));
+      readGroupReply(tile);
+      history.focus();
+    };
+    groupTiles.set(id, tile);
     return element;
   });
   $('group-members').replaceChildren(...tiles);
@@ -121,6 +130,8 @@ function renderMemberGrid(g) {
 }
 
 function updateMemberTranscripts() {
+  const asked = groupHistory.findLastIndex((m) => !m.account_id);
+  const latest = groupHistory.slice(asked + 1);
   for (const tile of groupTiles.values()) {
     const { history } = tile;
     const atEnd = history.scrollHeight - history.scrollTop - history.clientHeight < 72;
@@ -128,7 +139,24 @@ function updateMemberTranscripts() {
     history.replaceChildren(...(rows.length ? rows.map((m) => groupBubble(m, groupApprovals))
       : [h('p', { className: 'blank', textContent: 'Belum ada pesan untuk anggota ini.' })]));
     if (atEnd) history.scrollTop = history.scrollHeight;
+    const turns = latest.filter((m) => m.account_id === tile.id);
+    const current = turns.findLast((m) => m.status === 'answering') ?? turns.at(-1);
+    tile.reply = turns.findLast((m) => m.status === 'done')?.id;
+    const fresh = tile.reply && groupRepliesRead.get(`${groupId}/${tile.id}`) !== tile.reply;
+    tile.progress.replaceChildren();
+    if (groupApprovals.includes(tile.id)) tile.progress.textContent = 'Perlu persetujuan';
+    else if (current?.status === 'answering') tile.progress.textContent = 'Sedang menjawab';
+    else if (current?.status === 'waiting') tile.progress.textContent = 'Menunggu giliran';
+    else if (current?.status === 'failed') tile.progress.textContent = 'Jawaban belum tersedia';
+    else if (tile.reply && !fresh) tile.progress.textContent = 'Sudah dibaca';
+    if (fresh) tile.progress.append(h('button', { type: 'button', textContent: 'Balasan baru' }));
   }
+}
+
+function readGroupReply(tile) {
+  if (!tile.reply) return;
+  groupRepliesRead.set(`${groupId}/${tile.id}`, tile.reply);
+  updateMemberTranscripts();
 }
 
 function openGroupMember(id, automatic = false) {
@@ -168,6 +196,7 @@ function openGroupMember(id, automatic = false) {
     }
   });
   tile.viewer.open(id, g.id, () => groupVisible() && groupId === g.id && !groupTranscript);
+  if (!automatic) readGroupReply(tile);
   if (!automatic && !wide.matches) tile.toggle.focus({ preventScroll: true });
 }
 

@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.*
 import android.content.*
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -16,19 +17,24 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 private const val CHANNEL = "muse_updates"
+internal const val OPEN_ACTIVITY = "id.ncholis.muse.OPEN_ACTIVITY"
 
-fun alert(context: Context, message: String) {
+fun alert(context: Context, message: String, target: String? = null) {
     if (!context.getSharedPreferences("workspace", 0).getBoolean("alerts", false)) return
     val manager = context.getSystemService(NotificationManager::class.java)
     if (!manager.areNotificationsEnabled()) return
     manager.createNotificationChannel(NotificationChannel(CHANNEL, "Aktivitas Muse", NotificationManager.IMPORTANCE_DEFAULT))
-    val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
-        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
+    val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    if (target != null) {
+        intent.action = OPEN_ACTIVITY
+        intent.data = Uri.Builder().scheme("muse-workspace").authority("activity").appendPath(target).build()
+    }
+    val open = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
     val notification = Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.logo)
         .setContentTitle("Muse Workspace").setContentText(message).setAutoCancel(true)
         .setContentIntent(open).setVisibility(Notification.VISIBILITY_PRIVATE).build()
     if (Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
-        PackageManager.PERMISSION_GRANTED) manager.notify(6, notification)
+        PackageManager.PERMISSION_GRANTED) manager.notify(target, 6, notification)
 }
 
 @Composable

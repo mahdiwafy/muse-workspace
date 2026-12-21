@@ -19,6 +19,31 @@ function ago(ms) {
 }
 
 let sortQuota = false;
+let unreadAccounts = {};
+let checkingUnread = false;
+
+async function refreshUnread() {
+  if (checkingUnread || document.hidden || document.body.dataset.screen !== 'siap') return;
+  checkingUnread = true;
+  try {
+    const next = await api('GET', '/unread');
+    const id = current;
+    const displayed = mode === 'asli' ? $('canvas').width && !$('live-status').textContent : shown;
+    if (next[id] && chatVisible() && document.hasFocus() && displayed) {
+      await api('POST', `/accounts/${id}/read`, { revision: next[id].revision });
+      delete next[id];
+    }
+    if (JSON.stringify(unreadAccounts) !== JSON.stringify(next)) {
+      unreadAccounts = next;
+      renderAccounts();
+    }
+  } catch {
+    // Dicoba lagi pada pemeriksaan berikutnya.
+  } finally {
+    checkingUnread = false;
+  }
+}
+
 function avatar(a) {
   const initials = a.alias.trim().split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0]).join('').toUpperCase();
   const color = Array.from(a.id).reduce((n, c) => (n * 31 + c.codePointAt(0)) % 7, 0);
@@ -39,7 +64,12 @@ function accountRow(a) {
   const status = busy.has(a.id) ? 'Memperbarui…' : waitingLogin.has(a.id) ? 'Menunggu login…'
     : !a.logged_in ? 'Perlu login' : networkName(a);
   const level = !f ? '' : f.left <= 0 ? 'empty' : f.left <= 20 ? 'low' : 'full';
-  const heading = h('span', { className: 'identity' }, avatar(a),
+  const count = unreadAccounts[a.id]?.count;
+  const face = h('span', { className: 'account-face' }, avatar(a), count ? h('span', {
+    className: 'unread-count', textContent: count > 99 ? '99+' : count,
+    ariaLabel: `${count} balasan belum dibaca`,
+  }) : null);
+  const heading = h('span', { className: 'identity' }, face,
     h('span', {}, h('strong', {}, h('span', { textContent: a.alias }), a.pinned ? icon('pin') : null),
       h('span', { className: 'status', textContent: f?.extra && !pending ? status + ' · Tambahan' : status })));
   const value = f ? f.left + '%' : '—';
@@ -74,7 +104,8 @@ function renderAccounts() {
   const term = $('account-search').value.trim().toLocaleLowerCase('id');
   const list = state.accounts
     .filter((a) => !tagFilter || a.tags.includes(tagFilter))
-    .filter((a) => statusFilter === 'all' || Boolean(a.logged_in) === (statusFilter === 'ready'))
+    .filter((a) => statusFilter === 'all' || (statusFilter === 'unread'
+      ? unreadAccounts[a.id]?.count : Boolean(a.logged_in) === (statusFilter === 'ready')))
     .filter((a) => [a.alias, ...a.tags].some((s) => s.toLocaleLowerCase('id').includes(term)))
     .sort((a, b) => {
       const remaining = (item) => item.logged_in ? fuel(item.quota)?.left ?? -1 : -1;

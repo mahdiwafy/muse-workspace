@@ -36,8 +36,8 @@ Choose **Windows** to combine [Muse](https://muse.ai) with other AIs in groups o
 
 | Download | Version | Requirements |
 | --- | --- | --- |
-| [Windows installer (.exe)](https://github.com/ncholis/muse-workspace/releases/download/v0.5.0/muse-workspace_0.5.0_x64-setup.exe) | [0.5.0](https://github.com/ncholis/muse-workspace/releases/tag/v0.5.0) | Windows 10 or 11 x64, WebView2 |
-| [Android app (.apk)](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta07/MuseWorkspace-beta.apk) | [0.1.0-beta07](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta07) | Android 9 or later, Android System WebView |
+| [Windows installer (.exe)](https://github.com/ncholis/muse-workspace/releases/download/v0.6.0/muse-workspace_0.6.0_x64-setup.exe) | [0.6.0](https://github.com/ncholis/muse-workspace/releases/tag/v0.6.0) | Windows 10 or 11 x64, WebView2 |
+| [Android app (.apk)](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta08/MuseWorkspace-beta.apk) | [0.1.0-beta08](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta08) | Android 9 or later, Android System WebView |
 
 **Want to use your laptop session on your phone?** Use the [phone browser via Tailscale](#phone-browser-access) and leave your laptop on. The APK stores its own session. Accounts, prompts, and skills do not sync automatically between devices.
 
@@ -132,7 +132,7 @@ In a connected browser, open [localhost:7878](http://localhost:7878). Use the **
 
 ## Standalone Android
 
-[Download the Android 0.1.0-beta07 APK](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta07/MuseWorkspace-beta.apk) · [Release notes and SHA-256](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta07)
+[Download the Android 0.1.0-beta08 APK](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta08/MuseWorkspace-beta.apk) · [Release notes and SHA-256](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta08)
 
 This beta version for Android 9 or later connects directly to Muse without a laptop or Tailscale. The account list, quota, and text chat use Kotlin and Jetpack Compose. Sign-in and the Muse page run in Android System WebView. Use the latest WebView version. Some providers' sign-in may reject an embedded browser.
 

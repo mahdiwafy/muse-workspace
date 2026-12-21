@@ -49,6 +49,8 @@
 .group-tile-member :is(h3, .meta) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .group-tile-member h3 { font-size: .94rem; }
 .group-tile-member .meta { font-size: .76rem; }
+.group-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.group-progress button { min-height: 24px; padding: 1px 6px; font-size: inherit; }
 .group-tile header button { min-height: 34px; flex: none; }
 .group-tile header button[aria-pressed=true], #group-layout[aria-pressed=true] { color: var(--accent); background: var(--tint); border-color: var(--accent); }
 .group-tile-note { padding: 8px 12px; flex-wrap: wrap; }

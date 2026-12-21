@@ -45,6 +45,13 @@ pub struct Message {
     pub text: String,
 }
 
+pub struct ActivityAlert {
+    pub account: String,
+    pub group: Option<String>,
+    pub event: Alert,
+    pub seen: bool,
+}
+
 type Reply<T> = Result<T, EngineError>;
 
 /// Pemegang sesi Muse. Dipisah sebagai trait agar API dapat diuji tanpa jendela.
@@ -82,7 +89,7 @@ pub trait Engine: Send + Sync + 'static {
         fresh: &str,
     ) -> impl Future<Output = Reply<String>> + Send;
     /// Kejadian baru pada akun yang jendelanya terbuka dan tidak sedang dilihat.
-    fn alerts(&self) -> impl Future<Output = Vec<(String, Alert)>> + Send;
+    fn alerts(&self) -> impl Future<Output = Vec<ActivityAlert>> + Send;
     /// Membuka akun di latar belakang agar dapat dipantau, sebanyak yang muat.
     fn warm_up(&self, ids: Vec<String>) -> impl Future<Output = ()> + Send;
     /// Notifikasi Windows; mengkliknya membuka web pada `hash`.

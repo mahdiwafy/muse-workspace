@@ -1,10 +1,11 @@
 // Menyimpan tampilan saja agar aplikasi tetap terbuka saat laptop mati. /api/ tidak pernah disimpan.
-const CACHE = 'mw-2';
+const CACHE = 'mw-3';
 const FILES = ['/', '/app.js', '/style.css', '/fonts/jakarta.woff2', '/manifest.webmanifest', '/icon-192.png'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
   await caches.delete('mw-1');
+  await caches.delete('mw-2');
   await self.clients.claim();
 })()));
 self.addEventListener('fetch', (e) => {

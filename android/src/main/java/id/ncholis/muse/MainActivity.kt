@@ -1,6 +1,7 @@
 package id.ncholis.muse
 
 import android.content.SharedPreferences
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.viewModels
@@ -39,14 +40,38 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.launch
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
     val drafts by viewModels<Drafts>()
+    private var openTarget by mutableStateOf<String?>(null)
+    private var resumed by mutableStateOf(false)
+
+    private fun readTarget(intent: Intent) {
+        if (intent.action != OPEN_ACTIVITY) return
+        openTarget = intent.data?.pathSegments?.singleOrNull()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        readTarget(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+    }
+
+    override fun onPause() {
+        resumed = false
+        super.onPause()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) readTarget(intent)
+        else openTarget = savedInstanceState.getString("open-target")
         enableEdgeToEdge()
         val prefs = getSharedPreferences("workspace", MODE_PRIVATE)
         prefs.cleanRemovedProfiles()
@@ -69,7 +94,7 @@ class MainActivity : ComponentActivity() {
             )
             MaterialTheme(colorScheme = colors) {
                 Surface(Modifier.fillMaxSize(), color = colors.background) {
-                    Column(Modifier.safeDrawingPadding().imePadding()) { Workspace(prefs, dark) {
+                    Column(Modifier.safeDrawingPadding().imePadding()) { Workspace(prefs, dark, resumed, openTarget, { openTarget = null }) {
                         dark = !dark
                         prefs.edit().putBoolean("dark", dark).apply()
                     } }
@@ -77,37 +102,101 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("open-target", openTarget)
+        super.onSaveInstanceState(outState)
+    }
+}
+
+private class AccountChat(context: android.content.Context, prefs: SharedPreferences, id: String) {
+    var quota by mutableStateOf(prefs.getString("quota-$id", "Memeriksa kuota…").orEmpty())
+    val session = Session(context, id) {
+        quota = it
+        prefs.recordQuota(id, it)
+    }
+    val page = movableContentOf<Boolean> { visible -> SessionPage(session, visible = visible) }
 }
 
 @Composable
-private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, toggle: () -> Unit) {
+private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, resumed: Boolean,
+    target: String?, consume: () -> Unit, toggle: () -> Unit) {
+    val context = LocalContext.current
     val multi = remember { profilesAvailable() }
     var active by rememberSaveable { mutableStateOf<String?>(null) }
     var revision by remember { mutableIntStateOf(0) }
     val ids = remember(active, revision) { prefs.getStringSet("ids", emptySet()).orEmpty().sortedBy { prefs.getString(it, "") } }
     var adding by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var groupId by rememberSaveable { mutableStateOf<String?>(null) }
+    var chats by remember { mutableStateOf(emptyMap<String, AccountChat>()) }
     val holder = rememberSaveableStateHolder()
-    val current = active
-    if (MuseVpn.blocked && current != null) {
-        LaunchedEffect(Unit) { active = null; tab = 5 }
-        return
+    val blocked = MuseVpn.blocked
+    val visibleAccount = rememberUpdatedState(active.takeIf { resumed && !blocked })
+    fun open(id: String) {
+        val chat = chats[id] ?: AccountChat(context, prefs, id)
+        // Pertahankan tiga chat terakhir agar balasan masih bisa terdeteksi saat berganti akun.
+        chats = (chats - id).entries.toList().takeLast(2).associate { it.toPair() } + (id to chat)
+        prefs.edit().putString("last", id).apply()
+        active = id
     }
-    if (current != null) {
-        key(current) {
-            Room(current, prefs, { target ->
-                prefs.edit().putString("last", target).apply()
-                active = target
-            }) { active = null }
+    LaunchedEffect(target, blocked) {
+        if (target == null) return@LaunchedEffect
+        val group = target.startsWith("group-") && prefs.contains(target)
+        val account = target in ids && (multi || target == "default")
+        if (group || account) {
+            if (blocked) {
+                active = null
+                tab = 5
+                return@LaunchedEffect
+            }
+            adding = false
+            if (group) {
+                active = null
+                groupId = target
+                tab = 2
+            } else open(target)
+        }
+        consume()
+    }
+    LaunchedEffect(blocked, ids) {
+        chats = if (blocked) emptyMap() else chats.filterKeys { it in ids }
+        if (blocked && active != null) {
+            active = null
+            tab = 5
+        }
+    }
+    val current = active
+    if (!blocked) chats.forEach { (id, chat) -> key(id) {
+        LaunchedEffect(chat) {
+            chat.session.observe { reply ->
+                if (visibleAccount.value != id) {
+                    prefs.edit().putString("unread-$id", reply).apply()
+                    alert(context, "${prefs.getString(id, "Muse")} sudah membalas.", id)
+                }
+            }
+        }
+        if (id != current) Box(Modifier.size(1.dp)) { chat.page(false) }
+    } }
+    if (current != null && !blocked) {
+        val chat = chats[current]
+        if (chat == null) LaunchedEffect(current) { open(current) }
+        else key(current) {
+            val unread = prefs.getString("unread-$current", null)
+            val hasReply = unread != null && chat.session.messages.any { it.id == unread }
+            LaunchedEffect(resumed, unread, hasReply) {
+                if (resumed && hasReply && unread == prefs.getString("unread-$current", null)) {
+                    prefs.edit().remove("unread-$current").apply()
+                }
+            }
+            Room(current, prefs, chat, ::open) { active = null }
         }
         return
     }
     val column = this
     holder.SaveableStateProvider("dashboard") {
-        column.Dashboard(ids, prefs, multi, dark, toggle, tab, { tab = it }, { revision++ }, { adding = true }) { id ->
-            prefs.edit().putString("last", id).apply()
-            active = id
-        }
+        column.Dashboard(ids, prefs, multi, dark, toggle, tab, { tab = it },
+            groupId, { groupId = it }, { revision++ }, { adding = true }, ::open)
     }
     if (adding) {
         var name by rememberSaveable { mutableStateOf("") }
@@ -118,7 +207,7 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, toggl
             val id = if (multi) UUID.randomUUID().toString() else "default"
             prefs.edit().putString(id, name.trim()).putString("last", id).putStringSet("ids", ids.toSet() + id).apply()
             adding = false
-            active = id
+            open(id)
         }
         AlertDialog(onDismissRequest = { adding = false }, title = { Text("Tambah akun") },
             text = {
@@ -135,15 +224,10 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, toggl
 }
 
 @Composable
-private fun ColumnScope.Room(id: String, prefs: SharedPreferences, switch: (String) -> Unit, close: () -> Unit) {
+private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: AccountChat, switch: (String) -> Unit, close: () -> Unit) {
     val context = LocalContext.current
-    var quota by remember { mutableStateOf("Memeriksa kuota…") }
-    val session = remember {
-        Session(context, id) {
-            quota = it
-            prefs.recordQuota(id, it)
-        }
-    }
+    val quota = chat.quota
+    val session = chat.session
     val scope = rememberCoroutineScope()
     val drafts = (context as MainActivity).drafts
     val thread = session.thread
@@ -196,7 +280,6 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, switch: (Stri
     val downloadStatus = MediaDownloadPicker(session)
     val export = rememberExport()
     BackHandler { if (!busy) close() }
-    LaunchedEffect(session) { session.observe() }
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     Surface {
@@ -276,12 +359,7 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, switch: (Stri
         IconButton({ session.error = "" }) { Icon(Icons.Default.Close, "Tutup pemberitahuan") }
     }
     Box(Modifier.weight(1f).fillMaxWidth()) {
-        AndroidView(factory = { session.page }, modifier = Modifier.fillMaxSize(),
-            onRelease = { it.stopLoading(); it.destroy() },
-            update = {
-                it.visibility = if (session.original) android.view.View.VISIBLE else android.view.View.INVISIBLE
-                if (!session.original) it.clearFocus()
-            })
+        chat.page(session.original)
         if (session.loading && session.error.isEmpty()) {
             Box(Modifier.fillMaxSize().background(colors.background), contentAlignment = Alignment.Center) {
                 Text("Membuka Muse…", color = colors.onSurfaceVariant)

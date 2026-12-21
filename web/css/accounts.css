@@ -55,6 +55,12 @@
 .tone-6 { background: #edd7df; color: #853d54; }
 .avatar i { position: absolute; bottom: -2px; right: -2px; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--surface); background: #ed9959; }
 .avatar i.online { background: #279a72; }
+.account-face { position: relative; display: inline-flex; }
+.unread-count {
+  position: absolute; top: -5px; right: -6px; min-width: 18px; padding: 1px 4px;
+  border-radius: 12px; background: #076b53; color: white; border: 1px solid var(--surface);
+  font-size: .68rem; text-align: center; font-weight: 700;
+}
 .status, .details { display: block; font-size: .81rem; font-weight: 510; line-height: 1.55; color: var(--muted); margin-top: 2px; }
 .details { grid-column: 1 / -1; display: none; margin: 10px -24px 0 46px; overflow-wrap: anywhere; }
 .details span { display: block; }

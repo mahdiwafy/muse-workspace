@@ -58,7 +58,7 @@ private suspend fun ask(session: Session, prompt: String): String? = withTimeout
     delay(2500)
     if (!session.ready || session.messages.isNotEmpty() || !session.send(prompt)) return@withTimeoutOrNull null
     var previous = ""
-    while (!session.approval && !session.needsLogin) {
+    while (!session.needsLogin) {
         delay(1700)
         val message = session.messages.lastOrNull()
         if (session.ready && message != null && !message.user && message.text.isNotBlank()) {
@@ -70,7 +70,7 @@ private suspend fun ask(session: Session, prompt: String): String? = withTimeout
 }
 
 @Composable
-fun ColumnScope.Groups(prefs: SharedPreferences, accounts: List<Account>) {
+fun ColumnScope.Groups(prefs: SharedPreferences, accounts: List<Account>, active: String?, open: (String?) -> Unit) {
     var groups by remember {
         mutableStateOf(prefs.all.mapNotNull { (key, value) ->
             if (!key.startsWith("group-") || value !is String) return@mapNotNull null
@@ -78,9 +78,8 @@ fun ColumnScope.Groups(prefs: SharedPreferences, accounts: List<Account>) {
             Group(key, data.getString(0), (1 until data.length()).map { data.getString(it) })
         })
     }
-    var active by remember { mutableStateOf<Group?>(null) }
     var edit by remember { mutableStateOf<Group?>(null) }
-    val current = active
+    val current = groups.find { it.id == active }
     if (current == null) {
         Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Grup", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
@@ -92,12 +91,12 @@ fun ColumnScope.Groups(prefs: SharedPreferences, accounts: List<Account>) {
             items(groups) { g ->
                 ListItem(headlineContent = { Text(g.name) }, supportingContent = { Text("${g.members.size} anggota") },
                     trailingContent = { TextButton({ edit = g }) { Text("Atur") } },
-                    modifier = Modifier.clickable { active = g })
+                    modifier = Modifier.clickable { open(g.id) })
             }
         }
     } else {
-        BackHandler { active = null }
-        GroupRoom(current, accounts, prefs) { active = null }
+        BackHandler { open(null) }
+        key(current.id) { GroupRoom(current, accounts, prefs) { open(null) } }
     }
     edit?.let { g ->
         var name by remember { mutableStateOf(g.name) }
@@ -137,11 +136,18 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
     val export = rememberExport()
     val sessions = remember { mutableStateMapOf<String, Session>() }
     val answering = remember { mutableStateMapOf<String, Boolean>() }
+    val seen = remember { mutableStateMapOf<String, Int>() }
+    var detail by remember { mutableStateOf<Result?>(null) }
+    var roundStart by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<String?>(null) }
     var transcript by rememberSaveable(group.id) { mutableStateOf(false) }
     val opened = selected?.let { sessions[it] }
     val state = rememberLazyListState()
     val panels = rememberLazyListState()
+    val approvals = sessions.filter { (id, session) -> answering[id] == true && session.approval }.keys.toSet()
+    LaunchedEffect(approvals) {
+        if (approvals.isNotEmpty()) alert(context, "${group.name} menunggu persetujuan anggota.", group.id)
+    }
     LaunchedEffect(transcript, results.size) {
         if (transcript && results.isNotEmpty()) state.scrollToItem(results.lastIndex)
     }
@@ -179,7 +185,7 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
     Box(Modifier.fillMaxWidth().weight(1f)) {
         sessions.forEach { (id, session) -> key(id) {
             SessionPage(session, visible = selected == id)
-            LaunchedEffect(session) { session.observe(notify = false) }
+            LaunchedEffect(session) { session.observe() }
         } }
         if (opened == null && transcript) LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -194,34 +200,56 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
             contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(group.members, key = { it }) { id ->
                 val account = members.find { it.id == id }
-                val last = results.lastOrNull { it.member == id }
+                val lastIndex = results.indexOfLast { it.member == id }
+                val last = results.getOrNull(lastIndex)
                 val session = sessions[id]
-                OutlinedCard(Modifier.fillMaxWidth()) {
+                val fresh = last?.ok == true && lastIndex != seen[id]
+                val reply = last?.takeIf { it.ok }
+                val card = Modifier.fillMaxWidth().then(if (reply != null) Modifier.clickable {
+                    seen[id] = lastIndex
+                    detail = reply
+                } else Modifier)
+                OutlinedCard(card) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (account != null) AccountAvatar(account)
                             Text(account?.name ?: prefs.getString(id, "Anggota") ?: "Anggota", Modifier.weight(1f),
                                 style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (session != null && !running) TextButton({ selected = id }) { Text("Buka Muse") }
+                            if (session != null && (!running || session.approval)) TextButton({
+                                if (reply != null) seen[id] = lastIndex
+                                selected = id
+                            }) { Text("Buka Muse") }
                         }
                         val status = when {
                             account == null -> "Perlu masuk"
-                            answering[id] == true -> "Sedang menjawab…"
-                            running -> "Menunggu putaran selesai…"
+                            session?.approval == true -> "Perlu persetujuan"
+                            answering[id] == true -> "Sedang menjawab"
+                            running && lastIndex < roundStart -> "Menunggu giliran"
                             last == null -> "Belum ada jawaban"
                             !last.ok -> last.text
+                            fresh -> "Balasan baru"
                             else -> "Jawaban tersedia"
                         }
                         Text(status, style = MaterialTheme.typography.bodySmall,
-                            color = if (last?.ok == false && !running) MaterialTheme.colorScheme.error
-                                else MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (!running && last?.ok == true) SelectionContainer {
-                            Text(last.text, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                            color = when {
+                                session?.approval == true || last?.ok == false && !running -> MaterialTheme.colorScheme.error
+                                fresh -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            })
+                        if (fresh && status != "Balasan baru") Text("Balasan baru", color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.labelSmall)
+                        if (reply != null) SelectionContainer {
+                            Text(reply.text, maxLines = 6, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
             }
         }
+    }
+    detail?.let { reply ->
+        AlertDialog(onDismissRequest = { detail = null }, title = { Text(reply.label) },
+            text = { SelectionContainer { Text(reply.text, Modifier.verticalScroll(rememberScrollState())) } },
+            confirmButton = { TextButton({ detail = null }) { Text("Tutup") } })
     }
     if (opened != null) return
     if (running) {
@@ -231,6 +259,7 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
         OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), maxLines = 4, placeholder = { Text("Pesan grup") })
         TextButton(enabled = draft.isNotBlank() && members.size == group.members.size, onClick = {
             val question = draft.trim()
+            roundStart = results.size
             results.add(Result("Anda", question))
             draft = ""
             job = scope.launch {
@@ -248,8 +277,8 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
                         }
                     }
                     val complete = runGroup(mode, members, question, ::turn)
-                    alert(context, if (complete) "Putaran grup selesai. Periksa hasil di Muse Workspace."
-                        else "Sebagian jawaban grup belum tersedia. Periksa anggota di Muse Workspace.")
+                    alert(context, if (complete) "${group.name} selesai menjawab."
+                        else "Sebagian jawaban ${group.name} belum tersedia.", group.id)
                 } catch (e: CancellationException) {
                     results.add(Result("Dihentikan", "Permintaan yang sudah terkirim dapat tetap berjalan di Muse.", false))
                     throw e

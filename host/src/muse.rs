@@ -941,7 +941,7 @@ impl Engine for MuseEngine {
         self.tunnel.installed()
     }
 
-    async fn alerts(&self) -> Vec<(String, Alert)> {
+    async fn alerts(&self) -> Vec<crate::engine::ActivityAlert> {
         let open: Vec<_> = self.slots.lock().keys().cloned().collect();
         if open.iter().any(|id| self.tunnel_of(id).is_some()) {
             // Dikunci agar jendela tidak sedang dibuka ketika diputuskan untuk ditutup.
@@ -980,11 +980,13 @@ impl Engine for MuseEngine {
             let mut slots = self.slots.lock();
             let Some(slot) = slots.get_mut(&id) else { continue };
             let alert = slot.watch.step(chat.working, chat.pending_approval, &lines);
-            let (seen, grouped) = (slot.seen(), slot.group.as_ref().is_some_and(|g| !g.is_empty()));
+            let group = slot.group.clone().filter(|id| !id.is_empty());
             match alert {
                 // Jawaban grup diberitahukan sekali, saat seluruh putaran selesai.
-                Some(Alert::Replied(_)) if grouped => {}
-                Some(alert) if !seen => found.push((id, alert)),
+                Some(Alert::Replied(_)) if group.is_some() => {}
+                Some(event) => {
+                    found.push(crate::engine::ActivityAlert { account: id, group, event, seen: slot.seen() })
+                }
                 _ => {}
             }
         }
