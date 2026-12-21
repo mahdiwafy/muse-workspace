@@ -26,6 +26,8 @@ class Session(private val context: Context, private val profile: String, val sav
     var messages by mutableStateOf(emptyList<Message>())
     var status by mutableStateOf("Menghubungkan…")
     var ready by mutableStateOf(false)
+    var approval by mutableStateOf(false)
+        private set
     var sending by mutableStateOf(false)
     var original by mutableStateOf(true)
     var error by mutableStateOf("")
@@ -70,6 +72,7 @@ class Session(private val context: Context, private val profile: String, val sav
                 needsLogin = false
                 loaded = false
                 ready = false
+                approval = false
                 thread = ""
                 emptyThread = java.util.UUID.randomUUID().toString()
                 messages = emptyList()
@@ -120,8 +123,6 @@ class Session(private val context: Context, private val profile: String, val sav
         return runCatching { JSONObject(JSONTokener(value).nextValue() as String) }.getOrNull()
     }
 
-    var approval = false
-        private set
     suspend fun observe(onlyQuota: Boolean = false, onReply: ((String) -> Unit)? = null) {
         var previousReply: String? = null
         var watching = false

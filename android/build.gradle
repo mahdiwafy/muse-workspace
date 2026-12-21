@@ -11,8 +11,8 @@ android {
         applicationId 'id.ncholis.muse'
         minSdk 28
         targetSdk 35
-        versionCode 14
-        versionName '0.1.0-beta08'
+        versionCode 15
+        versionName '0.1.0-beta09'
     }
     buildTypes {
         // Pertahankan tanda tangan alfa agar pemasangan beta tidak menghapus profil.

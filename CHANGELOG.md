@@ -9,6 +9,10 @@ Semua perubahan penting Muse Workspace dicatat di sini. Susunannya mengikuti [Ke
 - Notifikasi Windows membuka akun atau grup yang terkait.
 - Gunakan **Perbarui katalog** untuk memuat produk Premium terbaru tanpa memasang versi aplikasi baru.
 
+## Android 0.1.0-beta09 - 2026-12-21
+
+- Status **Perlu persetujuan** dan tombol **Buka Muse** langsung diperbarui saat anggota grup memerlukan izin.
+
 ## Android 0.1.0-beta08 - 2026-12-21
 
 - Lencana balasan baru tampil di daftar akun dan tab **Chat**. Aplikasi mendeteksi balasan di tiga sesi akun terakhir yang masih terbuka.
