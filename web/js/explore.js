@@ -5,6 +5,7 @@ const PRODUCTS = 'https://raw.githubusercontent.com/ncholis/muse-workspace/main/
 const RECHECK_MS = 6 * 60 * 60 * 1000;
 let productsAt = 0;
 let products = [];
+const refreshProducts = $('refresh-products');
 
 const NEW_MS = 14 * 24 * 60 * 60 * 1000;
 
@@ -43,7 +44,9 @@ function productCard(p) {
 
 /** Daftarnya dari internet, jadi hanya tautan Lynk yang boleh menjadi tombol. */
 function renderProducts(list) {
-  products = list.filter((p) => p?.name && /^https:\/\/lynk\.id\//.test(p.url)).sort((a, b) => isNew(b) - isNew(a));
+  const valid = list.filter((p) => p?.name && /^https:\/\/lynk\.id\//.test(p.url));
+  if (list.length && !valid.length) throw new Error('Katalog tidak sah');
+  products = valid.sort((a, b) => isNew(b) - isNew(a));
   $('products').replaceChildren(...(products.length ? products.map(productCard) : [h('li', { className: 'blank', textContent: 'Belum ada produk.' })]));
 }
 /** Api di menu Skills menyala sampai produk barunya dilihat di perangkat ini. */
@@ -55,16 +58,25 @@ function markProducts() {
 }
 $('skills-new').prepend(flame());
 
-async function loadProducts() {
-  if (Date.now() - productsAt < RECHECK_MS) return;
-  productsAt = Date.now();
+async function loadProducts(manual = false) {
+  if (refreshProducts.disabled || (!manual && Date.now() - productsAt < RECHECK_MS)) return;
+  const label = refreshProducts.querySelector('span');
+  refreshProducts.disabled = true;
+  label.textContent = 'Memperbarui…';
   try {
-    const res = await fetch(PRODUCTS);
+    const res = await fetch(manual ? `${PRODUCTS}?refresh=${Date.now()}` : PRODUCTS,
+      { cache: manual ? 'no-store' : 'default', signal: AbortSignal.timeout(12000) });
     if (!res.ok) throw new Error(res.status);
     renderProducts(await res.json());
+    productsAt = Date.now();
     markProducts();
+    if (manual) toast('Katalog sudah diperbarui.');
   } catch (_) {
-    productsAt = 0;
-    if (!products.length) $('products').replaceChildren(h('li', { className: 'blank', textContent: 'Daftar produk belum bisa dimuat. Buka lagi tab ini untuk mencoba ulang.' }));
+    if (!productsAt) $('products').replaceChildren(h('li', { className: 'blank', textContent: 'Daftar produk belum bisa dimuat. Pilih Perbarui katalog untuk mencoba lagi.' }));
+    if (manual) toast('Katalog gagal diperbarui. Coba lagi.');
+  } finally {
+    refreshProducts.disabled = false;
+    label.textContent = 'Perbarui katalog';
   }
 }
+refreshProducts.onclick = () => loadProducts(true);

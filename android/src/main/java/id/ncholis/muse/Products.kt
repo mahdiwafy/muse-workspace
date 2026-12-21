@@ -16,6 +16,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import org.json.JSONArray
@@ -53,19 +56,31 @@ fun Products() {
             ?: context.assets.open("produk.json").bufferedReader().use { catalog(it.readText()) })
     }
     var retry by remember { mutableIntStateOf(0) }
-    var offline by remember { mutableStateOf(false) }
+    var handledRetry by remember { mutableIntStateOf(0) }
+    var refreshing by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
     LaunchedEffect(retry, MuseVpn.blocked) {
-        if (!MuseVpn.allowed()) return@LaunchedEffect
+        if (!MuseVpn.allowed()) {
+            status = "Sambungkan VPN untuk memperbarui katalog."
+            return@LaunchedEffect
+        }
+        val manual = retry != handledRetry
         val age = System.currentTimeMillis() - cache.getLong("at", 0)
-        if (retry == 0 && age in 0L until 21600000L) return@LaunchedEffect
-        offline = false
+        status = ""
+        if (!manual && age in 0L until 21600000L) return@LaunchedEffect
+        refreshing = true
         try {
             products = withContext(Dispatchers.IO) {
-                val connection = URL(SOURCE).openConnection() as HttpsURLConnection
+                val source = if (manual) "$SOURCE?refresh=${System.currentTimeMillis()}" else SOURCE
+                val connection = URL(source).openConnection() as HttpsURLConnection
                 try {
                     connection.connectTimeout = 6000
                     connection.readTimeout = 6000
                     connection.instanceFollowRedirects = false
+                    if (manual) {
+                        connection.useCaches = false
+                        connection.setRequestProperty("Cache-Control", "no-cache")
+                    }
                     check(connection.responseCode == 200)
                     val text = connection.inputStream.bufferedReader().use { reader ->
                         val out = StringBuilder()
@@ -84,8 +99,13 @@ fun Products() {
                     list
                 } finally { connection.disconnect() }
             }
+            handledRetry = retry
+            if (manual) status = "Katalog sudah diperbarui."
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { offline = true }
+        catch (_: Exception) {
+            handledRetry = retry
+            status = "Katalog gagal diperbarui. Daftar tersimpan tetap ditampilkan."
+        } finally { refreshing = false }
     }
     fun visit(url: String) {
         if (url != STORE && !validProduct(url)) return
@@ -95,7 +115,16 @@ fun Products() {
         }
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 12.dp)) {
-        item { Text("Produk premium", style = MaterialTheme.typography.titleMedium) }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Produk premium", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                OutlinedButton({ retry++ }, enabled = !refreshing && !MuseVpn.blocked) {
+                    Text(if (refreshing) "Memperbarui…" else "Perbarui katalog")
+                }
+            }
+            if (status.isNotEmpty()) Text(status, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodySmall)
+        }
         items(products) { p ->
             val dark = MaterialTheme.colorScheme.background.luminance() < .5f
             val muted = if (p.fresh) Color(0xFFFFE6D6) else if (dark) Color(0xFFA7ADA5) else Color(0xFF676B64)
@@ -125,10 +154,6 @@ fun Products() {
         }
         item {
             if (products.isEmpty()) Text("Belum ada produk.")
-            if (offline) {
-                Text("Katalog tersimpan ditampilkan.", style = MaterialTheme.typography.bodySmall)
-                TextButton({ retry++ }) { Text("Coba lagi") }
-            }
             Text("Harga dan pembayaran tersedia di Lynk.", style = MaterialTheme.typography.bodySmall)
             TextButton({ visit(STORE) }) { Text("Lihat semua produk") }
         }
