@@ -46,7 +46,7 @@
   border-radius: 14px; background: var(--surface);
 }
 .group-tile > header { min-height: 57px; padding: 9px 12px; gap: 8px; flex-wrap: nowrap; }
-.group-tile-member { display: flex; align-items: center; gap: 9px; }
+.group-tile-member { min-width: 0; display: flex; align-items: center; gap: 9px; }
 .group-tile-member > div:last-child { min-width: 0; }
 .group-tile-member .avatar { width: 31px; height: 31px; border-radius: 8px; font-size: .82rem; }
 .group-tile-member :is(h3, .meta) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -55,7 +55,7 @@
 .group-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .group-progress button { min-height: 24px; padding: 1px 6px; font-size: inherit; }
 .group-tile header button { min-height: 34px; flex: none; }
-.group-tile header button[aria-pressed=true], #group-layout[aria-pressed=true] { color: var(--accent); background: var(--tint); border-color: var(--accent); }
+.group-tile header button[aria-pressed=true] { color: var(--accent); background: var(--tint); border-color: var(--accent); }
 .group-tile-note { padding: 8px 12px; flex-wrap: wrap; }
 .group-tile-note p { min-width: 12ch; }
 .group-tile-text, .group-tile-view { grid-row: 3; min-height: 0; }
@@ -140,10 +140,34 @@
 .slash { position: absolute; bottom: 100%; left: 0; right: 0; max-height: 28dvh; overflow-y: auto; margin-bottom: 5px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); z-index: 2; }
 .slash li { display: flex; gap: 8px; align-items: baseline; min-height: 44px; padding: 10px 14px; cursor: pointer; }
 .slash li[aria-selected=true] { background: var(--tint); }
-#groups { display: grid; gap: 10px; align-content: start; }
-#groups button { display: grid; width: 100%; justify-content: start; padding: 16px; text-align: left; white-space: normal; overflow-wrap: anywhere; gap: 3px; }
-#groups b { font-size: 1.05rem; color: var(--ink); }
-#groups span { font-weight: 500; }
+#groups {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
+  gap: 18px; align-content: start; padding: 24px var(--pad); background: var(--page);
+}
+#groups button {
+  display: flex; flex-direction: column; align-items: stretch; justify-content: start; gap: 7px;
+  width: 100%; height: 100%; padding: 20px; text-align: left; white-space: normal;
+  overflow-wrap: anywhere; border-radius: 18px; background: var(--surface);
+}
+#groups button:is(:hover, :focus-visible), .group-tile.working { border-color: var(--accent); }
+#groups b { font-size: 1.22rem; letter-spacing: -.02em; color: var(--ink); }
+#groups .meta { font-weight: 400; line-height: 1.45; }
+.team-mode, .team-person { display: flex; align-items: center; gap: 9px; }
+.team-mode { color: var(--accent); font-size: .86rem; margin-bottom: 8px; }
+.team-mode .meta, .team-person .meta { margin-left: auto; }
+.team-roster { margin-top: 9px; padding-top: 14px; border-top: 1px solid var(--line); display: grid; gap: 10px; }
+.team-person .avatar { width: 30px; height: 30px; font-size: .75rem; border-radius: 50%; }
+.team-person-name, .team-person .meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.team-person .meta { max-width: 48%; }
+.team-empty { grid-column: 1/-1; display: grid; justify-items: center; gap: 12px; padding: 10vh 12px; text-align: center; }
+.team-empty p { max-width: 48ch; line-height: 1.6; color: var(--muted); }
+.team-empty .icon, .group-muse-placeholder .icon { width: 36px; height: 36px; color: var(--accent); }
+.group-muse-placeholder p { max-width: 32ch; line-height: 1.5; }
+.group-tile.working > header, #smart-mode { background: var(--tint); }
+#smart-mode { font-weight: 600; border-color: transparent; color: var(--accent); }
+#smart-mode option { background: var(--surface); color: var(--ink); }
+#smart-meter { width: 100px; height: 6px; accent-color: var(--accent); }
+[data-view=grup] > header { flex-wrap: wrap; }
 #group-name { overflow-wrap: anywhere; }
 #group-meta { overflow-wrap: anywhere; }
 /* Daftar akun berbagi ruang dengan percakapan pribadi. */

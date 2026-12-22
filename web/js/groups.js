@@ -92,17 +92,37 @@ function renderGroups() {
   for (const id of ['all-groups', 'edit-group', 'group-discuss', 'group-network', 'group-layout', 'group-composer']) $(id).hidden = !g;
   $('group-network').hidden = !g || !state.local || network;
   $('group-discuss').hidden = !g || network;
-  $('groups').replaceChildren(...(state.groups.length ? state.groups.map((x) => h('li', {}, h('button', { onclick: () => openGroup(x.id) },
-    h('b', { textContent: x.name }),
-    h('span', { className: 'meta', textContent: `${MODES[x.mode][0]} · ${x.members.map(alias).join(', ')}` }))))
-    : [h('li', { className: 'blank', textContent: 'Belum ada grup. Di grup, satu pesan dijawab oleh beberapa akun Muse sekaligus.' })]));
+  if (!g) {
+    $('group-meta').textContent = state.groups.length ? state.groups.length + ' grup · Pilih tim untuk melanjutkan' : 'Satukan akun Muse dan AI lain dalam satu tim.';
+    $('groups').replaceChildren(...(state.groups.length ? state.groups.map(groupCard) : [
+      h('li', { className: 'team-empty' }, icon('group'), h('b', { textContent: 'Bentuk tim pertamamu' }),
+        h('p', { textContent: 'Pilih 2–6 anggota, tentukan ketua, lalu bagi peran. Coba Serentak untuk membandingkan ide atau Team Leader untuk membagi tugas.' })),
+    ]));
+  }
+}
+
+function groupCard(team) {
+  const [label, description] = MODES[team.mode];
+  const rows = team.members.map((id, index) => {
+    const name = alias(id);
+    const face = avatar({ id, alias: name });
+    face.querySelector('i').remove();
+    return h('span', { className: 'team-person' }, face,
+      h('span', { className: 'team-person-name', title: name }, name),
+      h('span', { className: 'meta', textContent: [!index && 'Ketua', team.roles?.[id]].filter(Boolean).join(' · ') }));
+  });
+  return h('li', {}, h('button', { type: 'button', onclick: () => openGroup(team.id) },
+    h('span', { className: 'team-mode' }, icon('group'), label,
+      h('span', { className: 'meta', textContent: rows.length + ' anggota' })),
+    h('b', { textContent: team.name }), h('span', { className: 'meta', textContent: description }),
+    h('span', { className: 'team-roster' }, ...rows)));
 }
 
 function showGroupLayout() {
   const g = group();
   $('group-members').hidden = !g || groupTranscript;
   $('group-messages').hidden = !g || !groupTranscript;
-  $('group-layout').ariaPressed = String(groupTranscript);
+  $('group-layout').textContent = groupTranscript ? 'Panel anggota' : 'Percakapan';
 }
 $('group-layout').onclick = () => {
   groupTranscript = !groupTranscript;
@@ -136,8 +156,8 @@ function renderMemberGrid(g) {
     const noticeText = h('p', {});
     const noticeAction = h('button', { type: 'button' });
     const note = h('div', { className: 'notice group-tile-note', role: 'status', hidden: true }, noticeText, noticeAction);
-    const hint = h('p', { role: 'status', textContent: 'Tampilan Muse tersedia setelah akun mulai menjawab di grup.' });
-    const placeholder = h('div', { className: 'group-muse-placeholder' }, hint,
+    const hint = h('p', { role: 'status', textContent: 'Halaman Muse terbuka saat akun mulai menjawab.' });
+    const placeholder = h('div', { className: 'group-muse-placeholder' }, icon('screen'), hint,
       h('button', { type: 'button', textContent: 'Buka Muse', onclick: () => openGroupMember(id) }));
     const area = h('div', { className: 'group-tile-view', hidden: !account }, placeholder);
     const toggle = account ? h('button', {
@@ -184,6 +204,7 @@ function updateMemberTranscripts() {
       : [h('p', { className: 'blank', textContent: 'Belum ada pesan untuk anggota ini.' })]));
     if (atEnd) history.scrollTop = history.scrollHeight;
     const turns = latest.filter((m) => m.account_id === tile.id);
+    tile.progress.closest('article').classList.toggle('working', turns.some((m) => m.status === 'answering'));
     const current = turns.findLast((m) => m.status === 'answering') ?? turns.at(-1);
     tile.reply = turns.findLast((m) => m.status === 'done')?.id;
     const fresh = tile.reply && groupRepliesRead.get(`${groupId}/${tile.id}`) !== tile.reply;
@@ -367,6 +388,9 @@ async function loadGroup(run) {
       body: [h('div', { className: 'msg summary', textContent: final.text })], submit: () => {} });
     const progress = running ? `${done.length}/${latest.length} selesai · ${approvals.length ? 'Menunggu izin' : latest.filter((m) => m.status === 'answering').map((m) => m.name).join(', ') || 'Menunggu giliran'}` : MODES[g.mode][1];
     $('smart-progress').textContent = progress;
+    $('smart-meter').hidden = !running;
+    $('smart-meter').max = latest.length || 1;
+    $('smart-meter').value = done.length;
     $('group-discuss').disabled = running || !g.messages.slice(asked + 1).some((m) => m.status === 'done');
     const key = JSON.stringify([g.mode, g.messages, approvals]);
     if (key !== groupShown) {

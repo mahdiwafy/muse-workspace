@@ -102,6 +102,20 @@ private suspend fun ask(session: Session, prompt: String): String? = withTimeout
     null
 }
 
+private val Mode.description get() = when (this) {
+    Mode.Serentak -> "Bandingkan jawaban mandiri dari setiap akun."
+    Mode.Estafet -> "Teruskan jawaban ke anggota berikutnya untuk diperbaiki."
+    Mode.Tinjau -> "Semua menjawab, lalu ketua meninjau hasilnya."
+    Mode.TeamLeader -> "Ketua membagi tugas dan merangkum pekerjaan anggota."
+    Mode.Network -> "Pilih kontak dan periksa draf di Muse sebelum mengirim."
+    Mode.Hybrid -> "Bagikan kutipan ke seluruh tim untuk dirangkum ketua."
+}
+
+private fun SharedPreferences.groupMode(id: String): Mode {
+    val saved = getString("mode-$id", null)
+    return Mode.entries.find { it.name == saved } ?: Mode.Serentak
+}
+
 @Composable
 fun ColumnScope.Groups(prefs: SharedPreferences, accounts: List<Account>, active: String?, open: (String?) -> Unit) {
     var groups by remember {
@@ -121,12 +135,41 @@ fun ColumnScope.Groups(prefs: SharedPreferences, accounts: List<Account>, active
             Button({ edit = Group("group-" + UUID.randomUUID(), "", emptyList()) }) { Text("Buat grup") }
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(18.dp)) {
-            if (groups.isEmpty()) item { Text("Bandingkan jawaban dua atau tiga akun Muse dalam satu putaran.") }
+            if (groups.isEmpty()) item {
+                Text("Siapa yang akan bekerja bersama?", style = MaterialTheme.typography.titleMedium)
+                Text("Pilih 2–3 akun Muse, tentukan ketua, lalu beri setiap anggota peran.",
+                    Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (accounts.size < 2) item { Text("Masuk ke dua akun dan perbarui kuota di tab Akun.", Modifier.padding(vertical = 12.dp)) }
-            items(groups) { g ->
-                ListItem(headlineContent = { Text(g.name) }, supportingContent = { Text("${g.members.size} anggota") },
-                    trailingContent = { TextButton({ edit = g }) { Text("Atur") } },
-                    modifier = Modifier.clickable { open(g.id) })
+            items(groups, key = { it.id }) { g ->
+                val mode = prefs.groupMode(g.id)
+                Card(onClick = { open(g.id) }, modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                    Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(mode.label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary)
+                            TextButton({ edit = g }) { Text("Atur") }
+                        }
+                        Text(g.name, style = MaterialTheme.typography.titleLarge)
+                        Text(mode.description, Modifier.padding(top = 4.dp, bottom = 14.dp),
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        HorizontalDivider()
+                        g.members.forEachIndexed { index, id ->
+                            val a = accounts.find { it.id == id }
+                            Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                if (a != null) AccountAvatar(a)
+                                Column(Modifier.weight(1f)) {
+                                    Text(a?.name ?: "Perlu masuk", style = MaterialTheme.typography.titleSmall)
+                                    g.roles[id]?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                                }
+                                if (index == 0) Text("Ketua", style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
             }
         }
     } else {
@@ -174,7 +217,8 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
     val members = group.members.mapNotNull { id -> accounts.find { it.id == id } }
     val scope = rememberCoroutineScope()
     val modeKey = "mode-${group.id}"
-    var mode by remember { mutableStateOf(Mode.entries.find { it.name == prefs.getString(modeKey, null) } ?: Mode.Serentak) }
+    var mode by remember { mutableStateOf(prefs.groupMode(group.id)) }
+    var chooseMode by remember { mutableStateOf(false) }
     var networkInput by remember { mutableStateOf("") }
     var draft by rememberSaveable(group.id) { mutableStateOf("") }
     var job by remember { mutableStateOf<Job?>(null) }
@@ -209,11 +253,37 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
         }) { Text("Ekspor") }
     }
     if (opened == null) {
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Mode.entries.forEach { m -> FilterChip(mode == m, { mode = m; prefs.edit().putString(modeKey, m.name).apply() }, { Text(m.label) }, enabled = !running) }
+        if (chooseMode) AlertDialog(onDismissRequest = { chooseMode = false },
+            title = { Text("Cara kerja grup") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Mode.entries.forEach { option ->
+                        ListItem(headlineContent = { Text(option.label) }, supportingContent = { Text(option.description) },
+                            leadingContent = { RadioButton(mode == option, onClick = null) },
+                            modifier = Modifier.clickable {
+                                mode = option
+                                prefs.edit().putString(modeKey, option.name).apply()
+                                chooseMode = false
+                            })
+                    }
+                    Text("Setiap kiriman grup otomatis membuka chat baru dan memakai kuota. Ekspor sebelum keluar agar hasil tersimpan.")
+                }
+            }, confirmButton = { TextButton({ chooseMode = false }) { Text("Tutup") } })
+        val total = members.size + if (mode in listOf(Mode.TeamLeader, Mode.Tinjau, Mode.Hybrid)) 1 else 0
+        Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.primaryContainer) {
+            Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(mode.label, style = MaterialTheme.typography.titleSmall)
+                    Text(if (running) "${results.drop(roundStart).count { it.ok && it.member != null }} dari $total selesai"
+                        else mode.description, style = MaterialTheme.typography.bodySmall)
+                }
+                if (!running) TextButton({ chooseMode = true }) { Text("Ganti mode") }
+            }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(!transcript, { transcript = false }, { Text("Anggota") })
             FilterChip(transcript, { transcript = true }, { Text("Percakapan") })
             results.lastOrNull()?.takeIf { it.summary && it.ok }?.let { final ->
@@ -224,15 +294,9 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
             }, enabled = members.isNotEmpty() && !running) { Text("Muse Network") }
         }
         if (members.size != group.members.size) Text("Ada anggota yang belum masuk.", Modifier.padding(12.dp))
-        Text(when (mode) {
-            Mode.TeamLeader -> "Ketua membuat rencana dan merangkum tugas anggota."
-            Mode.Network -> "Pilih kontak dan periksa draf di Muse. Tidak dikirim ke semua anggota."
-            Mode.Hybrid -> "Semua anggota menerima kutipan. Ketua merangkum jawaban."
-            Mode.Serentak -> "Setiap akun menjawab sendiri."
-            Mode.Tinjau -> "Akun pertama meninjau semua jawaban dalam satu kiriman tambahan."
-            Mode.Estafet -> "Jawaban tiap akun diteruskan ke akun berikutnya."
-        } + if (mode == Mode.Network) "" else " Setiap kiriman membuka chat baru dan memakai kuota. Hasil lokal hanya tampil selama grup terbuka.",
-            Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+        if (!running && mode != Mode.Network) Text("Hingga $total kiriman • Ekspor hasil sebelum keluar",
+            Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (opened != null) {
         if (opened.error.isNotEmpty()) Text(opened.error, Modifier.padding(horizontal = 16.dp),
@@ -265,7 +329,9 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
                     seen[id] = lastIndex
                     detail = reply
                 } else Modifier)
-                OutlinedCard(card) {
+                Card(modifier = card, colors = CardDefaults.cardColors(
+                    containerColor = if (answering[id] == true) MaterialTheme.colorScheme.secondaryContainer
+                    else MaterialTheme.colorScheme.surfaceContainerLow)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (account != null) AccountAvatar(account)
@@ -276,8 +342,11 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
                                 selected = id
                             }) { Text("Buka Muse") }
                         }
-                        if (id == group.members.first()) Text("Ketua", style = MaterialTheme.typography.labelMedium)
-                        group.roles[id]?.takeIf { it.isNotBlank() }?.let { Text(it) }
+                        val role = listOfNotNull("Ketua".takeIf { id == group.members.first() },
+                            group.roles[id]?.takeIf { it.isNotBlank() }).joinToString(" · ")
+                        if (role.isNotEmpty()) Text(role, style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary)
+                        HorizontalDivider()
                         val status = when {
                             account == null -> "Perlu masuk"
                             session?.approval == true -> "Perlu persetujuan"
@@ -320,11 +389,11 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
         TextButton({ job?.cancel() }) { Text("Hentikan putaran") }
     } else Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), maxLines = 4, placeholder = { Text("Pesan grup") })
-        TextButton(enabled = draft.isNotBlank() && members.size == group.members.size &&
+        FilledTonalButton(enabled = draft.isNotBlank() && members.size == group.members.size &&
             (mode != Mode.Hybrid || networkInput.isNotBlank()), onClick = {
             if (mode == Mode.Network) {
                 (context as MainActivity).peerMenu = PeerMenu(members.first().id, members.map { it.id }, draft)
-                return@TextButton
+                return@FilledTonalButton
             }
             val question = draft.trim()
             roundStart = results.size

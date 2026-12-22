@@ -1,29 +1,12 @@
-<h1 align="center">
-  <img src=".github/assets/logo.svg" width="44" height="44" align="absmiddle" alt="">
-  &nbsp;Muse Workspace
-</h1>
+<p align="center"><img src=".github/assets/logo.svg" width="68" alt=""></p>
+<h1 align="center">Muse Workspace</h1>
+<p align="center">Pindah akun tanpa login ulang. Pantau kuota dan bagi tugas dalam satu tim.</p>
 
 <p align="center">
-  Kelola beberapa akun Muse dari laptop Windows dan HP.<br>
-  Bandingkan sisa kuota, pindah akun tanpa login ulang, dan lanjutkan obrolan.
+  <a href="https://github.com/ncholis/muse-workspace/releases/download/v0.6.0/muse-workspace_0.6.0_x64-setup.exe"><img src="https://img.shields.io/badge/Windows-0.6.0%20%C2%B7%20EXE-2563EB?style=for-the-badge" alt="Unduh Windows 0.6.0 EXE"></a>
+  <a href="https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta09/MuseWorkspace-beta.apk"><img src="https://img.shields.io/badge/Android-Beta%2009%20%C2%B7%20APK-087F5B?style=for-the-badge" alt="Unduh Android Beta 09 APK"></a>
 </p>
-
-<p align="center">
-  <a href="./README.en.md">
-    <img src="https://img.shields.io/badge/📖_ENGLISH-181717?style=for-the-badge&logo=github&logoColor=white" alt="Read In English" />
-  </a>
-</p>
-
-<p align="center">
-  <a href="#perbandingan-fitur"><strong>Bandingkan fitur</strong></a> &nbsp; · &nbsp;
-  <a href="#smart-group"><strong>Smart Group</strong></a> &nbsp; · &nbsp;
-  <a href="#instalasi-windows">Windows</a> &nbsp; · &nbsp;
-  <a href="#android-mandiri">APK Android</a> &nbsp; · &nbsp;
-  <a href="#akun-pertama">Akun pertama</a> &nbsp; · &nbsp;
-  <a href="#akses-dari-hp">Browser HP</a> &nbsp; · &nbsp;
-  <a href="#backup-dan-privasi">Backup dan privasi</a> &nbsp; · &nbsp;
-  <a href="#solusi-cepat">Solusi cepat</a>
-</p>
+<p align="center"><strong>Indonesia</strong> · <a href="./README.en.md">English</a></p>
 
 <p align="center">
   <a href=".github/assets/muse-workspace.png"><img src=".github/assets/muse-workspace.png" width="100%" alt="Mode teks di laptop dan daftar akun di HP yang diurutkan berdasarkan sisa kuota"></a>
@@ -31,9 +14,11 @@
   <sub>Tema terang di laptop dan tema gelap di HP. Semua akun dan percakapan dalam gambar adalah contoh.</sub>
 </p>
 
-## Perbandingan fitur
+<p align="center"><a href="#perbandingan-fitur">Perbandingan fitur</a> &nbsp; · &nbsp; <a href="#smart-group">Smart Group</a> &nbsp; · &nbsp; <a href="#instalasi-windows">Instalasi Windows</a> &nbsp; · &nbsp; <a href="#android-mandiri">Android mandiri</a> &nbsp; · &nbsp; <a href="#akses-dari-hp">Akses dari HP</a> &nbsp; · &nbsp; <a href="#backup-dan-privasi">Backup dan privasi</a> &nbsp; · &nbsp; <a href="#solusi-cepat">Solusi cepat</a></p>
 
-Pilih **Windows** untuk menggabungkan [Muse](https://muse.ai) dengan AI lain di grup atau mengatur VPN berbeda untuk tiap akun. Pilih **APK Android** untuk memakai Muse langsung di HP saat laptop mati.
+## Mulai di perangkatmu
+
+Pilih **Windows** untuk memakai beberapa AI dalam satu grup atau mengatur VPN per akun. Pilih **Android** untuk memakai Muse saat laptop mati.
 
 | Unduhan | Versi | Persyaratan |
 | --- | --- | --- |
@@ -42,16 +27,25 @@ Pilih **Windows** untuk menggabungkan [Muse](https://muse.ai) dengan AI lain di 
 
 **Ingin memakai sesi laptop di HP?** Gunakan [browser HP lewat Tailscale](#akses-dari-hp) dan biarkan laptop menyala. APK menyimpan sesi sendiri. Akun, prompt, dan skill tidak otomatis tersinkron antarperangkat.
 
+1. Ikuti [instalasi Windows](#instalasi-windows) atau [panduan APK](#android-mandiri).
+2. Masuk ke [akun pertama](#akun-pertama) dan perbarui kuota.
+3. Buka chat atau tambahkan akun kedua untuk mencoba [Smart Group](#smart-group).
+
+## Perbandingan fitur
+
+> [!NOTE]
+> Tabel ini mengikuti kode di `main`. Rilis Windows 0.6.0 dan Android beta09 belum menyertakan semua mode Smart Group.
+
 ### Akun dan percakapan
 
 | Fitur | Windows | APK Android |
 | --- | --- | --- |
-| Beberapa akun dengan sesi terpisah | ✅ Ada | ✅ Perlu WebView yang mendukung beberapa profil |
-| Cari akun, filter, tag, dan sematan | ✅ Ada | ✅ Pencarian dan filter muncul saat ada beberapa akun |
-| Sisa kuota dan pemilihan akun terbaik | ✅ Ada | ✅ Ada |
+| Beberapa akun dengan sesi terpisah | Ya | Perlu WebView yang mendukung beberapa profil |
+| Cari akun, filter, tag, dan sematan | Ya | Pencarian dan filter muncul saat ada beberapa akun |
+| Sisa kuota dan pemilihan akun terbaik | Ya | Ya |
 | Berpindah akun saat chat | Pilih akun di panel kiri | Ketuk nama akun di atas chat |
-| Mode teks dan halaman asli Muse | ✅ Ada | ✅ Ada |
-| Lanjut di akun lain dengan konteks | ✅ Ada | ✅ Ada, tinjau draf sebelum mengirim |
+| Mode teks dan halaman asli Muse | Ya | Ya |
+| Lanjut di akun lain dengan konteks | Ya | Ya, tinjau draf sebelum mengirim |
 | Foto dan dokumen | Lewat halaman Muse di laptop | Ketuk **+** di kolom pesan, lalu periksa di halaman Muse |
 | Ekspor teks ke Markdown | Chat dan grup | Hingga 80 pesan chat yang dimuat atau hasil grup selama ruang terbuka |
 
@@ -60,51 +54,70 @@ Pilih **Windows** untuk menggabungkan [Muse](https://muse.ai) dengan AI lain di 
 | Fitur | Windows | APK Android |
 | --- | --- | --- |
 | [Smart Group](#smart-group) · ketua dan peran | 2–6 anggota, bisa dicampur dengan AI lain | 2–3 akun Muse |
-| Serentak, Tinjau, dan Estafet | ✅ Ada | ✅ Ada |
+| Serentak, Tinjau, dan Estafet | Ya | Ya |
 | Team Leader | Ketua membagi tugas dan menyusun hasil akhir | Sama dengan Windows |
 | Muse Network | Pilih akun dan kontak di laptop, tinjau draf di Muse | Pilih akun dan kontak di HP, tinjau draf di Muse |
 | Hybrid | Kutipan manual untuk seluruh grup, termasuk AI lain | Kutipan manual untuk seluruh anggota Muse |
 | Progres dan hasil akhir | Status anggota, percakapan, dan tombol hasil akhir | Kartu anggota, percakapan, dan tombol hasil akhir |
 | Tampilan anggota grup | Kisi dengan hingga dua halaman Muse aktif | Kartu vertikal dengan halaman Muse per anggota |
-| Diskusi lanjutan otomatis | Satu hingga tiga putaran | — Belum ada |
-| Claude Code, Codex, dan API kompatibel OpenAI di grup | ✅ Ada | — Belum ada |
-| Prompt cepat dan impor `SKILL.md` | ✅ Ada | ✅ Ada |
-| Impor `.md` ke Prompt cepat | ✅ Ada, maksimal 256 KB | ✅ Ada, maksimal 256 KB |
-| Pindai folder untuk mengimpor banyak skill | ✅ Ada | — Impor satu berkas per kali |
-| Katalog produk Premium | ✅ Ada | ✅ Ada |
-| Lihat jadwal tugas Muse | ✅ Ada | ✅ Ada |
+| Diskusi lanjutan otomatis | Satu hingga tiga putaran | Belum ada |
+| Claude Code, Codex, dan API kompatibel OpenAI di grup | Ya | Belum ada |
+| Prompt cepat dan impor `SKILL.md` | Ya | Ya |
+| Impor `.md` ke Prompt cepat | Ya, maksimal 256 KB | Ya, maksimal 256 KB |
+| Pindai folder untuk mengimpor banyak skill | Ya | — Impor satu berkas per kali |
+| Katalog produk Premium | Ya | Ya |
+| Lihat jadwal tugas Muse | Ya | Ya |
 | Notifikasi | Notifikasi Windows | Saat sesi chat atau putaran grup aktif |
 
 ### VPN dan penyimpanan
 
 | Fitur | Windows | APK Android |
 | --- | --- | --- |
-| WireGuard khusus Muse | ✅ Ada | ✅ Eksperimental, satu jalur untuk semua akun |
-| Proxy dan pilihan VPN per akun | ✅ Ada | — Belum ada |
-| Pemeriksaan negara tujuan VPN | ✅ Ada | — Belum ada |
+| WireGuard khusus Muse | Ya | Eksperimental, satu jalur untuk semua akun |
+| Proxy dan pilihan VPN per akun | Ya | Belum ada |
+| Pemeriksaan negara tujuan VPN | Ya | Belum ada |
 | Cadangan terenkripsi | Akun, sesi login, skill, dan prompt | Nama akun, tag, sematan, grup, skill, dan prompt |
-| Pemulihan sesi login dari cadangan | ✅ Ada | — Masuk kembali setelah pemulihan |
+| Pemulihan sesi login dari cadangan | Ya | — Masuk kembali setelah pemulihan |
 
 Format cadangan Windows dan Android berbeda. Lihat [panduan cadangan Windows](#backup-dan-privasi) atau [panduan cadangan Android](#cadangan-dan-ekspor-di-android) sebelum pindah perangkat.
 
 ## Smart Group
 
-> Fitur baru ini tersedia di kode cabang `main`. Unduhan rilis sebelumnya belum memuat semua mode.
+Buka **Grup → Buat grup** atau atur grup yang sudah ada. Pilih anggota dan ketua, lalu isi peran jika perlu. Misalnya, jadikan satu akun sebagai editor, satu sebagai peneliti, dan satu sebagai penulis. Di Android, ketuk **Jadikan ketua** untuk memindahkan anggota ke urutan pertama. Pilih mode di ruang grup. Di Android, ketuk **Ganti mode**.
 
-Buka **Grup → Buat grup** atau atur grup yang sudah ada. Pilih anggota dan ketua, lalu isi peran jika perlu. Misalnya, jadikan satu akun sebagai editor, satu sebagai peneliti, dan satu sebagai penulis. Di Android, ketuk **Jadikan ketua** untuk memindahkan anggota ke urutan pertama. Pilih mode di ruang grup.
+| Tujuan | Mode | Cara kerja |
+| --- | --- | --- |
+| Bandingkan ide | **Serentak** | Semua anggota menjawab secara mandiri. |
+| Perbaiki draf | **Estafet** | Setiap anggota melanjutkan jawaban sebelumnya. |
+| Cari pendapat kedua | **Tinjau** | Semua menjawab, lalu anggota pertama meninjau hasilnya. |
+| Bagi pekerjaan | **Team Leader** | Ketua membagi tugas, anggota bekerja serentak, lalu ketua merangkum jika semua tugas berhasil. Jika rencana gagal, tugas tidak diteruskan. |
+| Hubungi kontak | **Muse Network** | Tekan **Pilih kontak** dan periksa draf di Muse. Menambah anggota tidak otomatis membuat koneksi atau menyetujui izin. |
+| Gunakan masukan kontak | **Hybrid** | Tempel kutipan hingga 12.000 karakter untuk seluruh grup. Ketua merangkum jawaban. |
 
-- **Serentak** cocok untuk membandingkan ide. Setiap anggota menjawab pertanyaan yang sama secara mandiri.
-- **Estafet** meneruskan hasil ke anggota berikutnya sesuai urutan grup.
-- **Tinjau** meminta semua anggota menjawab, lalu anggota pertama merangkum jawaban.
-- **Team Leader** meminta ketua menyusun rencana dan membagi tugas sesuai peran. Anggota lain bekerja serentak. Ketua menyusun hasil akhir jika semua tugas berhasil. Jika rencana gagal, tugas tidak diteruskan.
-- **Muse Network** membuka pemilih akun dan kontak lewat **Pilih kontak**. Tinjau draf dan lanjutkan pengiriman di Muse. Menambahkan anggota grup tidak otomatis membuat koneksi atau menyetujui izin.
-- **Hybrid** memakai kutipan yang kamu tempel sendiri dari Muse Network, maksimal 12.000 karakter. Seluruh anggota menerima kutipan, lalu ketua merangkum jawaban. Di Windows, kutipan masuk ke riwayat grup dan bisa diteruskan ke layanan AI lain. Bagikan hanya informasi yang boleh dibaca seluruh tim.
+> [!IMPORTANT]
+> Di Windows, kutipan Hybrid masuk ke riwayat grup dan bisa diteruskan ke layanan AI lain. Bagikan hanya informasi yang boleh dibaca seluruh tim.
 
 Pantau status anggota dan buka **Percakapan** untuk membaca urutan kerja. Pilih **Hasil akhir** setelah rangkuman berhasil dibuat. Setiap kiriman memakai kuota layanan terkait. Untuk tiga anggota, **Team Leader** memakai empat kiriman jika semua tahap berhasil. Di Android, ekspor hasil sebelum meninggalkan grup. Cadangan Android menyimpan nama dan anggota grup, sedangkan peran dan mode perlu diatur ulang setelah pemulihan ke perangkat baru.
 
 ## Instalasi Windows
 
 Siapkan **Windows 10 atau 11**, koneksi internet, dan **Microsoft Edge WebView2 Runtime**. Pilih salah satu cara berikut.
+
+### Lewat installer
+
+Jika ingin memasang tanpa kompilasi, buka [rilis terbaru](https://github.com/ncholis/muse-workspace/releases/latest).
+
+1. Unduh berkas `.exe` di bagian **Assets**, lalu jalankan.
+2. Installer belum ditandatangani, jadi Windows bisa menampilkan peringatan SmartScreen. Cocokkan dulu checksum SHA-256 di catatan rilis dengan hasil `Get-FileHash`.
+3. Buka **muse-workspace** dari menu Start.
+
+Perubahan tiap versi ada di [CHANGELOG.md](CHANGELOG.md). Rilis belum tentu memuat perubahan terbaru di `main`. Untuk itu, gunakan cara dari kode sumber.
+
+> [!IMPORTANT]
+> Versi `mulai.cmd` menyimpan data di folder `.data` dalam proyek. Versi installer memakai `%LOCALAPPDATA%\io.github.ncholis.muse-workspace`. Jika berganti versi, [buat backup](#backup-dan-privasi) terlebih dahulu agar akun dapat dipulihkan.
+
+<details>
+<summary><strong>Untuk pengembang · Bangun dari kode sumber</strong></summary>
 
 ### Dari kode sumber
 
@@ -129,18 +142,7 @@ cargo build --locked
 
 Build pertama bisa memakan beberapa menit. Untuk pemakaian berikutnya, cukup klik dua kali **`mulai.cmd`**. Program berjalan di tray tanpa jendela terminal.
 
-### Lewat installer
-
-Jika ingin memasang tanpa kompilasi, buka [rilis terbaru](https://github.com/ncholis/muse-workspace/releases/latest).
-
-1. Unduh berkas `.exe` di bagian **Assets**, lalu jalankan.
-2. Installer belum ditandatangani, jadi Windows bisa menampilkan peringatan SmartScreen. Cocokkan dulu checksum SHA-256 di catatan rilis dengan hasil `Get-FileHash`.
-3. Buka **muse-workspace** dari menu Start.
-
-Perubahan tiap versi ada di [CHANGELOG.md](CHANGELOG.md). Rilis belum tentu memuat perubahan terbaru di `main`. Untuk itu, gunakan cara dari kode sumber.
-
-> [!IMPORTANT]
-> Versi `mulai.cmd` menyimpan data di folder `.data` dalam proyek. Versi installer memakai `%LOCALAPPDATA%\io.github.ncholis.muse-workspace`. Jika berganti versi, [buat backup](#backup-dan-privasi) terlebih dahulu agar akun dapat dipulihkan.
+</details>
 
 ## Akun pertama
 

@@ -1,28 +1,12 @@
-<h1 align="center">
-  <img src=".github/assets/logo.svg" width="44" height="44" align="absmiddle" alt="">
-  &nbsp;Muse Workspace
-</h1>
+<p align="center"><img src=".github/assets/logo.svg" width="68" alt=""></p>
+<h1 align="center">Muse Workspace</h1>
+<p align="center">Switch accounts without signing in again. Track quota and share work across your team.</p>
 
 <p align="center">
-  Manage multiple Muse accounts from a Windows laptop and a phone.<br>
-  Compare remaining quota, switch accounts without signing in again, and continue conversations.
+  <a href="https://github.com/ncholis/muse-workspace/releases/download/v0.6.0/muse-workspace_0.6.0_x64-setup.exe"><img src="https://img.shields.io/badge/Windows-0.6.0%20%C2%B7%20EXE-2563EB?style=for-the-badge" alt="Download Windows 0.6.0 EXE"></a>
+  <a href="https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta09/MuseWorkspace-beta.apk"><img src="https://img.shields.io/badge/Android-Beta%2009%20%C2%B7%20APK-087F5B?style=for-the-badge" alt="Download Android Beta 09 APK"></a>
 </p>
-
-<p align="center">
-  <a href="./README.md">
-    <img src="https://img.shields.io/badge/📖_INDONESIA-181717?style=for-the-badge&logo=github&logoColor=white" alt="Read in Indonesian" />
-  </a>
-</p>
-
-<p align="center">
-  <a href="#feature-comparison"><strong>Compare features</strong></a> &nbsp; · &nbsp;
-  <a href="#windows-installation">Windows</a> &nbsp; · &nbsp;
-  <a href="#standalone-android">Android APK</a> &nbsp; · &nbsp;
-  <a href="#first-account">First account</a> &nbsp; · &nbsp;
-  <a href="#phone-browser-access">Phone browser</a> &nbsp; · &nbsp;
-  <a href="#backup-and-privacy">Backup and privacy</a> &nbsp; · &nbsp;
-  <a href="#quick-fixes">Quick fixes</a>
-</p>
+<p align="center"><a href="./README.md">Indonesia</a> · <strong>English</strong></p>
 
 <p align="center">
   <a href=".github/assets/muse-workspace.png"><img src=".github/assets/muse-workspace.png" width="100%" alt="Text mode on a laptop and an account list on a phone, sorted by remaining quota"></a>
@@ -30,9 +14,11 @@
   <sub>Light theme on the laptop and dark theme on the phone. All accounts and conversations in the image are examples.</sub>
 </p>
 
-## Feature comparison
+<p align="center"><a href="#feature-comparison">Feature comparison</a> &nbsp; · &nbsp; <a href="#smart-group">Smart Group</a> &nbsp; · &nbsp; <a href="#windows-installation">Windows installation</a> &nbsp; · &nbsp; <a href="#standalone-android">Standalone Android</a> &nbsp; · &nbsp; <a href="#phone-browser-access">Phone browser access</a> &nbsp; · &nbsp; <a href="#backup-and-privacy">Backup and privacy</a> &nbsp; · &nbsp; <a href="#quick-fixes">Quick fixes</a></p>
 
-Choose **Windows** to combine [Muse](https://muse.ai) with other AIs in groups or set a different VPN for each account. Choose the **Android APK** to use Muse directly on your phone while your laptop is off.
+## Get started
+
+Choose **Windows** to mix AI providers in a group or set a VPN per account. Choose **Android** to use Muse while your laptop is off.
 
 | Download | Version | Requirements |
 | --- | --- | --- |
@@ -41,16 +27,25 @@ Choose **Windows** to combine [Muse](https://muse.ai) with other AIs in groups o
 
 **Want to use your laptop session on your phone?** Use the [phone browser via Tailscale](#phone-browser-access) and leave your laptop on. The APK stores its own session. Accounts, prompts, and skills do not sync automatically between devices.
 
+1. Follow the [Windows setup](#windows-installation) or [APK guide](#standalone-android).
+2. Sign in to your [first account](#first-account) and refresh its quota.
+3. Open a chat or add another account to try [Smart Group](#smart-group).
+
+## Feature comparison
+
+> [!NOTE]
+> These tables describe `main`. Windows 0.6.0 and Android beta09 do not include all Smart Group modes yet.
+
 ### Accounts and conversations
 
 | Feature | Windows | Android APK |
 | --- | --- | --- |
-| Multiple accounts with separate sessions | ✅ Available | ✅ Requires a WebView that supports multiple profiles |
-| Account search, filters, tags, and pins | ✅ Available | ✅ Search and filters appear when there are multiple accounts |
-| Remaining quota and best-account selection | ✅ Available | ✅ Available |
+| Multiple accounts with separate sessions | Yes | Requires a WebView that supports multiple profiles |
+| Account search, filters, tags, and pins | Yes | Search and filters appear when there are multiple accounts |
+| Remaining quota and best-account selection | Yes | Yes |
 | Switch accounts while chatting | Choose an account in the left panel | Tap the account name above the chat |
-| Text mode and the original Muse page | ✅ Available | ✅ Available |
-| Continue in another account with context | ✅ Available | ✅ Available, review the draft before sending |
+| Text mode and the original Muse page | Yes | Yes |
+| Continue in another account with context | Yes | Yes, review the draft before sending |
 | Photos and documents | Through the Muse page on the laptop | Tap **+** in the message field, then check on the Muse page |
 | Export text to Markdown | Chats and groups | Up to 80 loaded chat messages, or group results while the room is open |
 
@@ -58,32 +53,71 @@ Choose **Windows** to combine [Muse](https://muse.ai) with other AIs in groups o
 
 | Feature | Windows | Android APK |
 | --- | --- | --- |
-| Simultaneous, Review, and Relay groups | ✅ Available | ✅ Two or three Muse accounts |
+| [Smart Group](#smart-group) · leader and roles | 2–6 members, including external AI tools | 2–3 Muse accounts |
+| Simultaneous, Review and Relay | Yes | Yes |
+| Team Leader | Plans, delegates and combines results | Same as Windows |
+| Muse Network | Choose a contact and review the draft in Muse | Same as Windows |
+| Hybrid | Paste an excerpt for the whole group, including external AI tools | Paste an excerpt for all Muse members |
+| Progress and final answer | Member panels, transcript and summary | Member cards, transcript and summary |
 | Member views in groups | Grid with up to two live Muse pages | Stacked member cards with a focused Muse page |
-| Automatic follow-up discussion | One to three rounds | — Not yet available |
-| Claude Code, Codex, and OpenAI-compatible APIs in groups | ✅ Available | — Not yet available |
-| Quick prompts and `SKILL.md` import | ✅ Available | ✅ Available |
-| Import `.md` into Quick prompts | ✅ Available, up to 256 KB | ✅ Available, up to 256 KB |
-| Scan a folder to import many skills | ✅ Available | — Import one file at a time |
-| Premium product catalog | ✅ Available | ✅ Available |
-| View Muse task schedules | ✅ Available | ✅ Available |
+| Automatic follow-up discussion | One to three rounds | Not yet available |
+| Claude Code, Codex, and OpenAI-compatible APIs in groups | Yes | Not yet available |
+| Quick prompts and `SKILL.md` import | Yes | Yes |
+| Import `.md` into Quick prompts | Yes, up to 256 KB | Yes, up to 256 KB |
+| Scan a folder to import many skills | Yes | — Import one file at a time |
+| Premium product catalog | Yes | Yes |
+| View Muse task schedules | Yes | Yes |
 | Notifications | Windows notifications | While a chat session or group round is active |
 
 ### VPN and storage
 
 | Feature | Windows | Android APK |
 | --- | --- | --- |
-| Muse-only WireGuard | ✅ Available | ✅ Experimental, one route for all accounts |
-| Proxy and per-account VPN selection | ✅ Available | — Not yet available |
-| VPN destination-country check | ✅ Available | — Not yet available |
+| Muse-only WireGuard | Yes | Experimental, one route for all accounts |
+| Proxy and per-account VPN selection | Yes | Not yet available |
+| VPN destination-country check | Yes | Not yet available |
 | Encrypted backup | Accounts, login sessions, skills, and prompts | Account names, tags, pins, groups, skills, and prompts |
-| Restore login sessions from a backup | ✅ Available | — Sign in again after restoring |
+| Restore login sessions from a backup | Yes | — Sign in again after restoring |
 
 The Windows and Android backup formats are different. See the [Windows backup guide](#backup-and-privacy) or the [Android backup guide](#backup-and-export-on-android) before switching devices.
+
+## Smart Group
+
+Choose **Grup → Buat grup** or edit an existing group. Pick a leader and assign optional roles. For example, one account can edit while two others research and write. On Android, tap **Jadikan ketua** to move a member to the first position. Select **Ganti mode** in the room to change how the team works.
+
+| What you need | Mode in the app | How it works |
+| --- | --- | --- |
+| Compare ideas | **Serentak** | Everyone answers independently. |
+| Improve a draft | **Estafet** | Each member builds on the previous answer. |
+| Get a second opinion | **Tinjau** | Everyone answers, then the first member reviews the results. |
+| Divide a project | **Team Leader** | The leader plans, members work in parallel, then the leader combines their work if every task succeeds. A failed plan stops delegation. |
+| Work with a contact | **Muse Network** | Choose **Pilih kontak** and review the draft in Muse. Adding members does not connect accounts or grant permissions. |
+| Use feedback from a contact | **Hybrid** | Paste up to 12,000 characters for the entire group. The leader summarizes the answers. |
+
+> [!IMPORTANT]
+> On Windows, Hybrid excerpts become part of group history and may reach external AI services. Only share material the whole team may read.
+
+Open **Percakapan** for the transcript and **Hasil akhir** for a completed summary. Each send uses quota. A successful three-member Team Leader round uses four sends. On Android, export before leaving the room. Android backups retain group names and members. Choose roles and modes again after restoring to a new device.
 
 ## Windows installation
 
 Prepare **Windows 10 or 11**, an internet connection, and the **Microsoft Edge WebView2 Runtime**. Choose one of the following methods.
+
+### Via the installer
+
+If you want to install without compiling, open the [latest release](https://github.com/ncholis/muse-workspace/releases/latest).
+
+1. Download the `.exe` file in the **Assets** section, then run it.
+2. The installer is not signed yet, so Windows may show a SmartScreen warning. First match the SHA-256 checksum in the release notes with the output of `Get-FileHash`.
+3. Open **muse-workspace** from the Start menu.
+
+Changes in each version are in [CHANGELOG.md](CHANGELOG.md). A release does not necessarily contain the latest changes on `main`. For those, use the source-code method.
+
+> [!IMPORTANT]
+> The `mulai.cmd` version stores data in the `.data` folder inside the project. The installer version uses `%LOCALAPPDATA%\io.github.ncholis.muse-workspace`. If you switch versions, [make a backup](#backup-and-privacy) first so your accounts can be restored.
+
+<details>
+<summary><strong>For developers · Build from source</strong></summary>
 
 ### From source code
 
@@ -108,18 +142,7 @@ cargo build --locked
 
 The first build can take several minutes. For later use, just double-click **`mulai.cmd`**. The program runs in the tray without a terminal window.
 
-### Via the installer
-
-If you want to install without compiling, open the [latest release](https://github.com/ncholis/muse-workspace/releases/latest).
-
-1. Download the `.exe` file in the **Assets** section, then run it.
-2. The installer is not signed yet, so Windows may show a SmartScreen warning. First match the SHA-256 checksum in the release notes with the output of `Get-FileHash`.
-3. Open **muse-workspace** from the Start menu.
-
-Changes in each version are in [CHANGELOG.md](CHANGELOG.md). A release does not necessarily contain the latest changes on `main`. For those, use the source-code method.
-
-> [!IMPORTANT]
-> The `mulai.cmd` version stores data in the `.data` folder inside the project. The installer version uses `%LOCALAPPDATA%\io.github.ncholis.muse-workspace`. If you switch versions, [make a backup](#backup-and-privacy) first so your accounts can be restored.
+</details>
 
 ## First account
 
@@ -188,7 +211,7 @@ To copy text, choose **⋮ → Export** in a chat or **Export** in a group room.
 
 ### Android groups, tasks, and notifications
 
-- **Groups** use two or three connected Muse accounts. Refresh quota in the Accounts tab before choosing members. **Simultaneous** sends the question to every member. **Review** also sends all answers to the first account to be checked. **Relay** forwards an answer to the next account. Every submission uses quota and opens a new side chat. Stay in the group room while a round is running. Member cards show each account’s status and latest answer. When the round ends, tap **Buka Muse** (Open Muse) on a card to view that member’s page, or choose **Percakapan** (Conversation) for the combined history. Local results only appear while that room is open. Stopping a round does not withdraw messages already sent.
+- **[Smart Group](#smart-group)** uses two or three connected Muse accounts. Refresh quota in the Accounts tab before choosing members. Each automatic submission opens a new side chat. Stay in the group room while a round is running. Member cards show each account’s status and latest answer. When the round ends, tap **Buka Muse** (Open Muse) on a card to view that member’s page, or choose **Percakapan** (Conversation) for the combined history. Local results only appear while that room is open. Stopping a round does not withdraw messages already sent.
 - **Tasks** reads the schedules in Muse for each account. Use **Refresh** to read them again or **Open Muse** to manage tasks on the account page.
 - In **Settings**, enable **Notifications** and allow them through Android. Notifications do not contain message content. Notifications depend on an active chat session or group round. The app does not run a monitoring service after the process is closed.
 
