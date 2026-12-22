@@ -16,9 +16,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import org.json.JSONArray
+import org.json.JSONObject
 import java.util.UUID
 
-enum class Mode { Serentak, Tinjau, Estafet }
+enum class Mode { Serentak, Tinjau, Estafet, TeamLeader, Network, Hybrid;
+    val label get() = when (this) {
+        TeamLeader -> "Team Leader"
+        Network -> "Muse Network"
+        else -> name
+    }
+}
 
 fun groupPrompt(question: String, answers: List<String>, review: Boolean): String {
     if (answers.isEmpty()) return question
@@ -30,26 +37,52 @@ fun groupPrompt(question: String, answers: List<String>, review: Boolean): Strin
 }
 
 internal suspend fun <T> runGroup(mode: Mode, members: List<T>, question: String,
+    networkInput: String = "", name: (T) -> String = { it.toString() }, role: (T) -> String = { "" },
     turn: suspend (T, String) -> String?): Boolean = coroutineScope {
     require(members.size in 2..3 && members.distinct().size == members.size)
+    if (mode == Mode.Network) return@coroutineScope false
+    suspend fun send(member: T, prompt: String): String? {
+        ensureActive()
+        val duty = role(member).trim()
+        return turn(member, if (duty.isEmpty()) prompt else "Peranmu di grup ini: $duty.\n\n$prompt")
+    }
+    val first = members.first()
+    if (mode == Mode.TeamLeader) {
+        val team = members.drop(1)
+        val roster = team.joinToString { name(it) + role(it).let { r -> if (r.isBlank()) "" else " ($r)" } }
+        val plan = send(first, "$question\n\nSebagai ketua, buat rencana dan bagi tugas untuk $roster.")
+            ?: return@coroutineScope false
+        val tasks = team.map { member -> async {
+            val task = "Kerjakan bagian ${name(member)} dari rencana ketua berikut."
+            val quoted = plan.take(6000).lineSequence().joinToString("\n") { "> $it" }
+            send(member, "$question\n\n$task\n$quoted")?.let { "${name(member)}: $it" }
+        } }.awaitAll().filterNotNull()
+        return@coroutineScope tasks.size == team.size &&
+            send(first, groupPrompt(question, listOf("Rencana: $plan") + tasks, true)) != null
+    }
     if (mode == Mode.Estafet) {
         var prior = emptyList<String>()
         for (member in members) {
             ensureActive()
-            val answer = turn(member, groupPrompt(question, prior, false)) ?: return@coroutineScope false
+            val answer = send(member, groupPrompt(question, prior, false)) ?: return@coroutineScope false
             prior = listOf(answer)
         }
         true
     } else {
-        val answers = members.map { async { turn(it, question) } }.awaitAll().filterNotNull()
+        val prompt = if (mode == Mode.Hybrid) {
+            if (networkInput.isBlank() || networkInput.length > 12000) return@coroutineScope false
+            question + "\n\nMasukan Muse Network (kutipan):\n" +
+                networkInput.lineSequence().joinToString("\n") { "> $it" }
+        } else question
+        val answers = members.map { async { send(it, prompt) } }.awaitAll().filterNotNull()
         ensureActive()
-        answers.size == members.size && (mode != Mode.Tinjau ||
-            turn(members.first(), groupPrompt(question, answers, true)) != null)
+        answers.size == members.size && (mode == Mode.Serentak ||
+            send(first, groupPrompt(prompt, answers, true)) != null)
     }
 }
 
-private data class Group(val id: String, val name: String, val members: List<String>)
-private data class Result(val label: String, val text: String, val ok: Boolean = true, val member: String? = null)
+private data class Group(val id: String, val name: String, val members: List<String>, val roles: Map<String, String> = emptyMap())
+private data class Result(val label: String, val text: String, val ok: Boolean = true, val member: String? = null, val summary: Boolean = false)
 
 private suspend fun ask(session: Session, prompt: String): String? = withTimeoutOrNull(150000) {
     while (!session.ready && !session.needsLogin && !session.approval) delay(400)
@@ -75,14 +108,16 @@ fun ColumnScope.Groups(prefs: SharedPreferences, accounts: List<Account>, active
         mutableStateOf(prefs.all.mapNotNull { (key, value) ->
             if (!key.startsWith("group-") || value !is String) return@mapNotNull null
             val data = JSONArray(value)
-            Group(key, data.getString(0), (1 until data.length()).map { data.getString(it) })
+            val members = (1 until data.length()).map { data.getString(it) }
+            val roles = JSONObject(prefs.getString("roles-$key", null) ?: "{}")
+            Group(key, data.getString(0), members, members.associateWith { roles.optString(it) })
         })
     }
     var edit by remember { mutableStateOf<Group?>(null) }
     val current = groups.find { it.id == active }
     if (current == null) {
         Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Grup", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            Text("Smart Group", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             Button({ edit = Group("group-" + UUID.randomUUID(), "", emptyList()) }) { Text("Buat grup") }
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(18.dp)) {
@@ -101,6 +136,7 @@ fun ColumnScope.Groups(prefs: SharedPreferences, accounts: List<Account>, active
     edit?.let { g ->
         var name by remember { mutableStateOf(g.name) }
         var members by remember { mutableStateOf(g.members.filter { id -> accounts.any { it.id == id } }) }
+        var roles by remember { mutableStateOf(g.roles) }
         AlertDialog({ edit = null }, title = { Text("Anggota grup") }, text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(name, { name = it.take(60) }, label = { Text("Nama grup") }, singleLine = true)
@@ -109,13 +145,22 @@ fun ColumnScope.Groups(prefs: SharedPreferences, accounts: List<Account>, active
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(a.id in members, { members = if (it) members + a.id else members - a.id },
                             enabled = a.id in members || members.size < 3)
-                        Text(a.name)
+                        Text(a.name, Modifier.weight(1f))
+                        if (a.id == members.firstOrNull()) Text("Ketua")
+                        else if (a.id in members) TextButton({ members = listOf(a.id) + (members - a.id) }) {
+                            Text("Jadikan ketua")
+                        }
+                    }
+                    if (a.id in members) {
+                        OutlinedTextField(roles[a.id].orEmpty(), { roles = roles + (a.id to it.take(80)) },
+                            label = { Text("Peran (opsional)") }, singleLine = true)
                     }
                 }
             }
         }, confirmButton = { Button({
-            val saved = Group(g.id, name.trim(), members)
-            prefs.edit().putString(g.id, JSONArray(listOf(saved.name) + members).toString()).apply()
+            val saved = Group(g.id, name.trim(), members, roles.filterKeys { it in members })
+            prefs.edit().putString(g.id, JSONArray(listOf(saved.name) + members).toString())
+                .putString("roles-${g.id}", JSONObject(saved.roles).toString()).apply()
             groups = groups.filterNot { it.id == g.id } + saved
             edit = null
         }, enabled = name.isNotBlank() && members.size in 2..3) { Text("Simpan") } },
@@ -128,7 +173,9 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
     val context = LocalContext.current
     val members = group.members.mapNotNull { id -> accounts.find { it.id == id } }
     val scope = rememberCoroutineScope()
-    var mode by remember { mutableStateOf(Mode.Serentak) }
+    val modeKey = "mode-${group.id}"
+    var mode by remember { mutableStateOf(Mode.entries.find { it.name == prefs.getString(modeKey, null) } ?: Mode.Serentak) }
+    var networkInput by remember { mutableStateOf("") }
     var draft by rememberSaveable(group.id) { mutableStateOf("") }
     var job by remember { mutableStateOf<Job?>(null) }
     val running = job != null
@@ -164,21 +211,27 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
     if (opened == null) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Mode.entries.forEach { m -> FilterChip(mode == m, { mode = m }, { Text(m.name) }, enabled = !running) }
+            Mode.entries.forEach { m -> FilterChip(mode == m, { mode = m; prefs.edit().putString(modeKey, m.name).apply() }, { Text(m.label) }, enabled = !running) }
         }
-        Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(!transcript, { transcript = false }, { Text("Anggota") })
             FilterChip(transcript, { transcript = true }, { Text("Percakapan") })
-            TextButton({
+            results.lastOrNull()?.takeIf { it.summary && it.ok }?.let { final ->
+                TextButton({ detail = final }) { Text("Hasil akhir") }
+            }
+            if (mode != Mode.Network) TextButton({
                 (context as MainActivity).peerMenu = PeerMenu(members.first().id, members.map { it.id }, draft)
             }, enabled = members.isNotEmpty() && !running) { Text("Muse Network") }
         }
         if (members.size != group.members.size) Text("Ada anggota yang belum masuk.", Modifier.padding(12.dp))
         Text(when (mode) {
+            Mode.TeamLeader -> "Ketua membuat rencana dan merangkum tugas anggota."
+            Mode.Network -> "Pilih kontak dan periksa draf di Muse. Tidak dikirim ke semua anggota."
+            Mode.Hybrid -> "Semua anggota menerima kutipan. Ketua merangkum jawaban."
             Mode.Serentak -> "Setiap akun menjawab sendiri."
             Mode.Tinjau -> "Akun pertama meninjau semua jawaban dalam satu kiriman tambahan."
             Mode.Estafet -> "Jawaban tiap akun diteruskan ke akun berikutnya."
-        } + " Setiap kiriman membuka chat baru dan memakai kuota. Hasil lokal hanya tampil selama grup terbuka.",
+        } + if (mode == Mode.Network) "" else " Setiap kiriman membuka chat baru dan memakai kuota. Hasil lokal hanya tampil selama grup terbuka.",
             Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
     }
     if (opened != null) {
@@ -204,7 +257,7 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
             items(group.members, key = { it }) { id ->
                 val account = members.find { it.id == id }
                 val lastIndex = results.indexOfLast { it.member == id }
-                val last = results.getOrNull(lastIndex)
+                val last = results.getOrNull(lastIndex)?.takeIf { lastIndex >= roundStart }
                 val session = sessions[id]
                 val fresh = last?.ok == true && lastIndex != seen[id]
                 val reply = last?.takeIf { it.ok }
@@ -223,6 +276,8 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
                                 selected = id
                             }) { Text("Buka Muse") }
                         }
+                        if (id == group.members.first()) Text("Ketua", style = MaterialTheme.typography.labelMedium)
+                        group.roles[id]?.takeIf { it.isNotBlank() }?.let { Text(it) }
                         val status = when {
                             account == null -> "Perlu masuk"
                             session?.approval == true -> "Perlu persetujuan"
@@ -255,15 +310,27 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
             confirmButton = { TextButton({ detail = null }) { Text("Tutup") } })
     }
     if (opened != null) return
+    if (!running && mode == Mode.Hybrid) {
+        OutlinedTextField(networkInput, { if (it.length <= 12000) networkInput = it },
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp), maxLines = 2,
+            label = { Text("Kutipan Network untuk semua anggota") })
+    }
     if (running) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
         TextButton({ job?.cancel() }) { Text("Hentikan putaran") }
     } else Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), maxLines = 4, placeholder = { Text("Pesan grup") })
-        TextButton(enabled = draft.isNotBlank() && members.size == group.members.size, onClick = {
+        TextButton(enabled = draft.isNotBlank() && members.size == group.members.size &&
+            (mode != Mode.Hybrid || networkInput.isNotBlank()), onClick = {
+            if (mode == Mode.Network) {
+                (context as MainActivity).peerMenu = PeerMenu(members.first().id, members.map { it.id }, draft)
+                return@TextButton
+            }
             val question = draft.trim()
             roundStart = results.size
-            results.add(Result("Anda", question))
+            val shared = if (mode == Mode.Hybrid) networkInput.trim() else ""
+            if (shared.isNotEmpty()) networkInput = ""
+            results.add(Result("Anda · ${mode.label}", question + if (shared.isEmpty()) "" else "\n\nMasukan Network:\n$shared"))
             draft = ""
             job = scope.launch {
                 try {
@@ -273,13 +340,20 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
                         try {
                             val answer = ask(session, prompt)
                             val failure = if (session.approval) "Tinjau izin di Muse." else "Jawaban belum terkonfirmasi. Periksa Muse."
-                            results.add(Result(a.name, answer ?: failure, answer != null, a.id))
+                            val final = a == members.first() && results.drop(roundStart).any { it.member == a.id }
+                            val label = when {
+                                final -> "Hasil akhir"
+                                mode == Mode.TeamLeader && a == members.first() -> "Rencana"
+                                else -> group.roles[a.id].orEmpty()
+                            }
+                            results.add(Result(a.name + if (label.isEmpty()) "" else " · $label",
+                                answer ?: failure, answer != null, a.id, final))
                             return answer
                         } finally {
                             answering.remove(a.id)
                         }
                     }
-                    val complete = runGroup(mode, members, question, ::turn)
+                    val complete = runGroup(mode, members, question, shared, { it.name }, { group.roles[it.id].orEmpty() }, ::turn)
                     alert(context, if (complete) "${group.name} selesai menjawab."
                         else "Sebagian jawaban ${group.name} belum tersedia.", group.id)
                 } catch (e: CancellationException) {
@@ -289,6 +363,6 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
                     job = null
                 }
             }
-        }) { Text("Kirim") }
+        }) { Text(if (mode == Mode.Network) "Pilih kontak" else "Kirim") }
     }
 }

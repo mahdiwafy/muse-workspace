@@ -16,6 +16,7 @@
 
 <p align="center">
   <a href="#perbandingan-fitur"><strong>Bandingkan fitur</strong></a> &nbsp; · &nbsp;
+  <a href="#smart-group"><strong>Smart Group</strong></a> &nbsp; · &nbsp;
   <a href="#instalasi-windows">Windows</a> &nbsp; · &nbsp;
   <a href="#android-mandiri">APK Android</a> &nbsp; · &nbsp;
   <a href="#akun-pertama">Akun pertama</a> &nbsp; · &nbsp;
@@ -58,7 +59,12 @@ Pilih **Windows** untuk menggabungkan [Muse](https://muse.ai) dengan AI lain di 
 
 | Fitur | Windows | APK Android |
 | --- | --- | --- |
-| Grup Serentak, Tinjau, dan Estafet | ✅ Ada | ✅ Dua atau tiga akun Muse |
+| [Smart Group](#smart-group) · ketua dan peran | 2–6 anggota, bisa dicampur dengan AI lain | 2–3 akun Muse |
+| Serentak, Tinjau, dan Estafet | ✅ Ada | ✅ Ada |
+| Team Leader | Ketua membagi tugas dan menyusun hasil akhir | Sama dengan Windows |
+| Muse Network | Pilih akun dan kontak di laptop, tinjau draf di Muse | Pilih akun dan kontak di HP, tinjau draf di Muse |
+| Hybrid | Kutipan manual untuk seluruh grup, termasuk AI lain | Kutipan manual untuk seluruh anggota Muse |
+| Progres dan hasil akhir | Status anggota, percakapan, dan tombol hasil akhir | Kartu anggota, percakapan, dan tombol hasil akhir |
 | Tampilan anggota grup | Kisi dengan hingga dua halaman Muse aktif | Kartu vertikal dengan halaman Muse per anggota |
 | Diskusi lanjutan otomatis | Satu hingga tiga putaran | — Belum ada |
 | Claude Code, Codex, dan API kompatibel OpenAI di grup | ✅ Ada | — Belum ada |
@@ -80,6 +86,21 @@ Pilih **Windows** untuk menggabungkan [Muse](https://muse.ai) dengan AI lain di 
 | Pemulihan sesi login dari cadangan | ✅ Ada | — Masuk kembali setelah pemulihan |
 
 Format cadangan Windows dan Android berbeda. Lihat [panduan cadangan Windows](#backup-dan-privasi) atau [panduan cadangan Android](#cadangan-dan-ekspor-di-android) sebelum pindah perangkat.
+
+## Smart Group
+
+> Fitur baru ini tersedia di kode cabang `main`. Unduhan rilis sebelumnya belum memuat semua mode.
+
+Buka **Grup → Buat grup** atau atur grup yang sudah ada. Pilih anggota dan ketua, lalu isi peran jika perlu. Misalnya, jadikan satu akun sebagai editor, satu sebagai peneliti, dan satu sebagai penulis. Di Android, ketuk **Jadikan ketua** untuk memindahkan anggota ke urutan pertama. Pilih mode di ruang grup.
+
+- **Serentak** cocok untuk membandingkan ide. Setiap anggota menjawab pertanyaan yang sama secara mandiri.
+- **Estafet** meneruskan hasil ke anggota berikutnya sesuai urutan grup.
+- **Tinjau** meminta semua anggota menjawab, lalu anggota pertama merangkum jawaban.
+- **Team Leader** meminta ketua menyusun rencana dan membagi tugas sesuai peran. Anggota lain bekerja serentak. Ketua menyusun hasil akhir jika semua tugas berhasil. Jika rencana gagal, tugas tidak diteruskan.
+- **Muse Network** membuka pemilih akun dan kontak lewat **Pilih kontak**. Tinjau draf dan lanjutkan pengiriman di Muse. Menambahkan anggota grup tidak otomatis membuat koneksi atau menyetujui izin.
+- **Hybrid** memakai kutipan yang kamu tempel sendiri dari Muse Network, maksimal 12.000 karakter. Seluruh anggota menerima kutipan, lalu ketua merangkum jawaban. Di Windows, kutipan masuk ke riwayat grup dan bisa diteruskan ke layanan AI lain. Bagikan hanya informasi yang boleh dibaca seluruh tim.
+
+Pantau status anggota dan buka **Percakapan** untuk membaca urutan kerja. Pilih **Hasil akhir** setelah rangkuman berhasil dibuat. Setiap kiriman memakai kuota layanan terkait. Untuk tiga anggota, **Team Leader** memakai empat kiriman jika semua tahap berhasil. Di Android, ekspor hasil sebelum meninggalkan grup. Cadangan Android menyimpan nama dan anggota grup, sedangkan peran dan mode perlu diatur ulang setelah pemulihan ke perangkat baru.
 
 ## Instalasi Windows
 
@@ -188,7 +209,7 @@ Untuk menyalin teks, pilih **⋮ → Ekspor** di chat atau **Ekspor** di ruang g
 
 ### Grup, tugas dan notifikasi Android
 
-- **Grup** memakai dua atau tiga akun Muse yang sudah terhubung. Perbarui kuota di tab Akun sebelum memilih anggota. **Serentak** mengirim pertanyaan ke setiap anggota. **Tinjau** juga mengirim semua jawaban ke akun pertama untuk diperiksa. **Estafet** meneruskan jawaban ke akun berikutnya. Setiap kiriman memakai kuota dan membuka obrolan sampingan baru. Tetap di ruang grup selama putaran berlangsung. Kartu anggota menampilkan status dan jawaban terakhir. Setelah putaran selesai, ketuk **Buka Muse** di kartu untuk melihat halaman anggota, atau pilih **Percakapan** untuk melihat riwayat gabungan. Hasil lokal hanya tampil selama ruang itu terbuka. Menghentikan putaran tidak menarik pesan yang sudah terkirim.
+- **[Smart Group](#smart-group)** memakai dua atau tiga akun Muse yang sudah terhubung. Perbarui kuota di tab Akun sebelum memilih anggota. Setiap kiriman otomatis membuka obrolan sampingan baru. Tetap di ruang grup selama putaran berlangsung. Kartu anggota menampilkan status dan jawaban terakhir. Setelah putaran selesai, ketuk **Buka Muse** di kartu untuk melihat halaman anggota, atau pilih **Percakapan** untuk melihat riwayat gabungan. Hasil lokal hanya tampil selama ruang itu terbuka. Menghentikan putaran tidak menarik pesan yang sudah terkirim.
 - **Tugas** membaca jadwal yang ada di Muse per akun. Gunakan **Perbarui** untuk membaca ulang atau **Buka Muse** untuk mengelola tugas di halaman akun.
 - Di **Setelan**, aktifkan **Notifikasi** dan izinkan lewat Android. Pemberitahuan tidak memuat isi pesan. Pemberitahuan bergantung pada sesi chat atau putaran grup yang aktif. Aplikasi tidak menjalankan layanan pemantauan setelah proses ditutup.
 

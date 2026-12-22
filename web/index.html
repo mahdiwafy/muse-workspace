@@ -140,12 +140,18 @@
         <button id="edit-group" data-icon="settings">Atur</button>
         <button class="primary" id="add-group" data-icon="plus">Buat grup</button>
       </header>
+      <div id="smart-tools" class="row" hidden>
+        <select id="smart-mode" aria-label="Mode Smart Group"></select>
+        <span id="smart-progress" class="meta" role="status"></span>
+        <button type="button" id="smart-final" hidden>Hasil akhir</button>
+      </div>
       <ul id="groups"></ul>
       <div id="group-members" role="group" aria-label="Panel anggota grup" hidden></div>
       <div class="chips prompts" id="group-prompts" role="group" aria-label="Prompt cepat"></div>
       <div id="group-messages" role="log" aria-label="Percakapan grup" tabindex="0"></div>
       <form id="group-composer">
         <label class="sr" for="group-skill">Skill</label>
+        <textarea id="network-input" rows="2" maxlength="12000" aria-label="Masukan Muse Network untuk dibagikan ke anggota" placeholder="Tempel masukan Muse Network yang boleh dibagikan ke anggota" hidden></textarea>
         <select id="group-skill"></select>
         <div class="chips" id="group-to" role="group" aria-label="Anggota yang diminta menjawab"></div>
         <label class="sr" for="group-text">Pesan ke grup</label>

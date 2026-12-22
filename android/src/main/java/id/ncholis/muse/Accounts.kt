@@ -35,7 +35,13 @@ internal fun SharedPreferences.removeAccount(id: String, drafts: Drafts) {
     for (field in listOf("tags", "pin", "quota", "extra", "reset", "time", "stale", "unread")) editor.remove("$field-$id")
     for (group in affectedGroups(id)) {
         if (group.remaining.size < 2) editor.remove(group.key)
-        else editor.putString(group.key, JSONArray(listOf(group.name) + group.remaining).toString())
+            .remove("roles-${group.key}").remove("mode-${group.key}")
+        else {
+            val key = "roles-${group.key}"
+            val roles = org.json.JSONObject(getString(key, null) ?: "{}")
+            roles.remove(id)
+            editor.putString(key, roles.toString()).putString(group.key, JSONArray(listOf(group.name) + group.remaining).toString())
+        }
     }
     if (id == "default") {
         CookieManager.getInstance().removeAllCookies(null)

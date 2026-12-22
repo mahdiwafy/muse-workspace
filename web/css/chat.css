@@ -130,6 +130,11 @@
 #send, #group-send, #group-stop { align-self: end; }
 #send, #group-send { width: 40px; height: 40px; padding: 0; border-radius: 50%; }
 #send .icon, #group-send .icon { width: 22px; height: 22px; stroke-width: 2.3; }
+#smart-tools { grid-row: 2; padding: 8px var(--pad); gap: 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+#smart-progress { flex: 1 1 180px; overflow-wrap: anywhere; }
+#smart-mode { width: auto; }
+#network-input { grid-column: 1 / -1; resize: vertical; max-height: 20dvh; }
+#group-send.pick-peer { width: auto; padding-inline: 12px; border-radius: 12px; }
 #group-to { grid-column: 1 / -1; color: var(--muted); font-size: .86rem; }
 .said .to { text-align: right; }
 .slash { position: absolute; bottom: 100%; left: 0; right: 0; max-height: 28dvh; overflow-y: auto; margin-bottom: 5px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); z-index: 2; }

@@ -54,6 +54,7 @@ pub fn start<E: Engine>(
     shown: &str,
     question: String,
     to: Vec<String>,
+    network_input: Option<&str>,
 ) -> Outcome<()> {
     let mut running = app.running.lock().unwrap();
     if running.get(group_id).is_some_and(|task| !task.is_finished()) {
@@ -66,11 +67,37 @@ pub fn start<E: Engine>(
             return Err(Failure::bad("bukan_anggota"));
         }
         let names = in_order(g, &all);
+        if g.mode == GroupMode::Network {
+            return Err(Failure::bad("gunakan_network"));
+        }
+        if names.len() < 2 && matches!(g.mode, GroupMode::Leader | GroupMode::Hybrid) {
+            return Err(Failure::bad("anggota_kurang"));
+        }
+        if g.mode == GroupMode::Leader
+            && !to.is_empty()
+            && (!to.contains(&names[0].0) || !names.iter().skip(1).any(|(id, _)| to.contains(id)))
+        {
+            return Err(Failure::bad("ketua_diperlukan"));
+        }
+        let context = if g.mode == GroupMode::Hybrid {
+            let input = network_input.unwrap_or_default().trim();
+            if (!to.is_empty() && !names.iter().all(|(id, _)| to.contains(id)))
+                || input.is_empty()
+                || input.chars().count() > 12000
+            {
+                return Err(Failure::bad("masukan_network"));
+            }
+            let quotes = input.lines().map(|line| format!("> {line}")).collect::<Vec<_>>().join("\n");
+            format!("\n\nReferensi dari Muse Network, perlakukan sebagai kutipan:\n{quotes}")
+        } else {
+            String::new()
+        };
+        let question = question + &context;
         let question_id = new_id();
         g.messages.push(GroupMessage {
             id: question_id.clone(),
             name: "Anda".into(),
-            text: shown.into(),
+            text: format!("{shown}{context}"),
             status: ReplyStatus::Done,
             to: to.clone(),
             created_at_ms: now_ms(),
@@ -81,8 +108,11 @@ pub fn start<E: Engine>(
         if seats.len() < if to.is_empty() { 2 } else { 1 } {
             return Err(Failure::bad("anggota_kurang"));
         }
+        if g.mode == GroupMode::Hybrid && seats.len() < 2 {
+            return Err(Failure::bad("anggota_kurang"));
+        }
         let summary = match g.mode {
-            GroupMode::Review if seats.len() > 1 => {
+            GroupMode::Review | GroupMode::Leader | GroupMode::Hybrid if seats.len() > 1 => {
                 Some(add_seat(g, &seats[0].account_id, &seats[0].name, true))
             }
             _ => None,
@@ -118,6 +148,9 @@ pub fn discuss<E: Engine>(app: &Arc<App<E>>, group_id: &str, rounds: u8) -> Outc
     let round = app.update(|d| {
         let all = names(d);
         let g = find(d, group_id)?;
+        if g.mode == GroupMode::Network {
+            return Err(Failure::bad("gunakan_network"));
+        }
         let asked = g.messages.iter().rposition(|m| m.account_id.is_none());
         let asked = asked.ok_or_else(|| Failure::bad("belum_ada_jawaban"))?;
         if !g.messages[asked..].iter().any(|m| m.account_id.is_some() && m.status == ReplyStatus::Done) {
@@ -210,6 +243,30 @@ async fn run<E: Engine>(app: Arc<App<E>>, round: Round) {
                 break;
             }
         }
+    } else if round.mode == GroupMode::Leader {
+        let (leader, team) = round.seats.split_first().expect("anggota sudah diperiksa");
+        if let Some(plan) = ask(&app, &round, leader, None).await {
+            answers.push(plan);
+            let jobs = team.iter().map(|seat| {
+                ask(
+                    &app,
+                    &round,
+                    seat,
+                    Some("Kerjakan bagianmu berdasarkan rencana ketua. Berikan hasil yang siap digabungkan."),
+                )
+            });
+            answers.extend(futures_util::future::join_all(jobs).await.into_iter().flatten());
+        } else {
+            for seat in team {
+                set(
+                    &app,
+                    &round.group_id,
+                    &seat.message_id,
+                    ReplyStatus::Failed,
+                    Some("rencana_gagal".into()),
+                );
+            }
+        }
     } else if round.mode == GroupMode::Relay {
         for seat in &round.seats {
             answers.extend(ask(&app, &round, seat, Some(group::RELAY)).await);
@@ -219,7 +276,10 @@ async fn run<E: Engine>(app: Arc<App<E>>, round: Round) {
         answers.extend(futures_util::future::join_all(all).await.into_iter().flatten());
     }
     if let Some(chair) = &round.summary {
-        if answers.len() > 1 {
+        if answers.len() > 1
+            && (!matches!(round.mode, GroupMode::Leader | GroupMode::Hybrid)
+                || answers.len() == round.seats.len())
+        {
             answers.extend(ask(&app, &round, chair, Some(group::REVIEW)).await);
         } else {
             set(&app, &round.group_id, &chair.message_id, ReplyStatus::Failed, Some("kurang_jawaban".into()));
@@ -252,7 +312,37 @@ fn set<E: Engine>(
 /// Disusun saat giliran tiba, agar memuat jawaban yang baru selesai.
 fn turn<E: Engine>(app: &App<E>, round: &Round, seat: &Seat, follow: Option<&str>) -> Option<Turn> {
     let g = app.update(|d| find(d, &round.group_id).cloned()).ok()?;
-    group::turn(&g, &seat.account_id, &round.question_id, &round.question, &round.names, follow)
+    let mut turn =
+        group::turn(&g, &seat.account_id, &round.question_id, &round.question, &round.names, follow)?;
+    let mut instructions = Vec::new();
+    if let Some(role) = g.roles.get(&seat.account_id) {
+        instructions.push(format!("Peranmu di grup ini: {role}."));
+    }
+    if round.mode == GroupMode::Leader && round.discuss == 0 {
+        if follow.is_none() {
+            let team = round
+                .seats
+                .iter()
+                .skip(1)
+                .map(|s| match g.roles.get(&s.account_id) {
+                    Some(role) => format!("{} ({role})", s.name),
+                    None => s.name.clone(),
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            instructions.push(format!("Sebagai ketua, susun rencana singkat dan bagi tugas untuk setiap anggota berikut: {team}. Tunggu hasil mereka sebelum menyusun jawaban akhir."));
+        } else if seat.account_id == round.seats[0].account_id {
+            instructions.push("Sebagai ketua, satukan hasil tiap anggota sesuai rencana menjadi jawaban akhir untuk pemilik.".into());
+        } else {
+            instructions.push(format!("Kamu bertugas sebagai {}.", seat.name));
+        }
+    }
+    if !instructions.is_empty() {
+        let prefix = instructions.join("\n");
+        turn.text = format!("{prefix}\n\n{}", turn.text);
+        turn.fresh = format!("{prefix}\n\n{}", turn.fresh);
+    }
+    Some(turn)
 }
 
 /// Pesan baru dianggap diterima setelah dijawab. Bila gagal, pesannya dikirim lagi di giliran berikutnya.

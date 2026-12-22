@@ -99,7 +99,7 @@ function slashMenu(box, form, skillSelect, people) {
     const named = mention();
     if (!typed && !named) return close();
     const word = (named ?? typed)[1].toLowerCase();
-    items = (named ? people() : [...state.prompts, ...state.skills.map((s) => ({ name: s.name, skill: s.id }))]).filter((x) => x.name.toLowerCase().includes(word));
+    items = (named ? people() : [...state.prompts, ...(skillSelect.hidden ? [] : state.skills).map((s) => ({ name: s.name, skill: s.id }))]).filter((x) => x.name.toLowerCase().includes(word));
     at = 0;
     list.hidden = !items.length;
     draw();
@@ -118,5 +118,5 @@ function slashMenu(box, form, skillSelect, people) {
   }, true);
 }
 slashMenu($('text'), $('composer'), $('skill'));
-slashMenu($('group-text'), $('group-composer'), $('group-skill'), () => (group()?.members ?? []).filter((id) => !groupTo.includes(id))
+slashMenu($('group-text'), $('group-composer'), $('group-skill'), () => (['network', 'hybrid'].includes(group()?.mode) ? [] : group()?.members ?? []).filter((id) => !groupTo.includes(id))
   .map((id) => ({ name: alias(id), pick: () => setGroupTo([...groupTo, id]) })));

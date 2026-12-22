@@ -65,9 +65,31 @@ class PolicyTest {
         assertNull(drafts.pending)
         assertEquals("Dua", drafts.read("B", "1"))
     }
+    @Test fun smartGroupFlow() = kotlinx.coroutines.runBlocking {
+        val calls = mutableListOf<Pair<String, String>>()
+        val team = listOf("A", "B", "C")
+        assertTrue(runGroup(Mode.TeamLeader, team, "Tanya", role = { if (it == "B") "Peneliti" else "" }) { id, prompt ->
+            calls.add(id to prompt)
+            "Hasil $id"
+        })
+        assertEquals(team + "A", calls.map { it.first })
+        assertTrue(calls[1].second.contains("Peneliti") && calls[1].second.contains("> Hasil A"))
+        assertTrue(calls.last().second.contains("Hasil C"))
+        calls.clear()
+        assertFalse(runGroup(Mode.TeamLeader, team, "Tanya") { id, prompt -> calls.add(id to prompt); null })
+        assertEquals(1, calls.size)
+        assertFalse(runGroup(Mode.Network, team, "Tanya") { _, _ -> error("Kirim otomatis") })
+        assertFalse(runGroup(Mode.Hybrid, team, "Tanya") { _, _ -> error("Tanpa kutipan") })
+        assertTrue(runGroup(Mode.Hybrid, team, "Tanya", "satu\ndua") { _, prompt ->
+            assertTrue(prompt.contains("> satu\n> dua"))
+            "OK"
+        })
+        Unit
+    }
+
     @Test fun grupDenganTigaAkun() = kotlinx.coroutines.runBlocking {
         val members = listOf("A", "B", "C")
-        for (mode in Mode.entries) {
+        for (mode in listOf(Mode.Serentak, Mode.Estafet, Mode.Tinjau)) {
             val calls = mutableListOf<Pair<String, String>>()
             assertTrue(runGroup(mode, members, "Tanya") { id, prompt ->
                 calls.add(id to prompt)
@@ -78,12 +100,13 @@ class PolicyTest {
                 Mode.Serentak -> assertTrue(calls.all { it.second == "Tanya" })
                 Mode.Estafet -> assertTrue(calls.last().second.contains("Hasil B"))
                 Mode.Tinjau -> assertTrue(members.all { calls.last().second.contains("Hasil $it") })
+                else -> error("Mode di luar pengujian")
             }
         }
     }
 
     @Test fun grupGagalTidakMeneruskanJawaban() = kotlinx.coroutines.runBlocking {
-        for (mode in Mode.entries) {
+        for (mode in listOf(Mode.Serentak, Mode.Estafet, Mode.Tinjau)) {
             val calls = mutableListOf<Int>()
             assertFalse(runGroup(mode, listOf(1, 2, 3), "Tanya") { id, _ ->
                 calls.add(id)

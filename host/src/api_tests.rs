@@ -704,6 +704,58 @@ async fn group_relay_is_in_order_and_passes_answers() {
 }
 
 #[tokio::test]
+async fn leader_plans_delegates_and_finishes() {
+    let c = Client::new().await;
+    let (id, ids) = group(&c, "leader").await;
+    c.call(
+        "PATCH",
+        &format!("/api/groups/{id}"),
+        Some(json!({
+            "name":"Tim", "mode":"leader", "members":ids, "roles":{(ids[1].clone()):"Peneliti"}
+        })),
+    )
+    .await;
+    c.post(&format!("/api/groups/{id}/send"), json!({"text":"Tanya"})).await;
+    let messages = settled(&c, &id).await;
+    let asked = c.app.engine.asked.lock().unwrap().clone();
+    assert_eq!(asked.iter().map(|a| &a.0).collect::<Vec<_>>(), [&ids[0], &ids[1], &ids[0]]);
+    assert!(asked[0].1.contains("Peneliti") && asked[1].2.contains("Peneliti"));
+    assert!(asked[1].1.contains("> jawaban ke-1") && asked[2].1.contains("> jawaban ke-2"));
+    assert_eq!(messages[3]["summary"], true);
+}
+
+#[tokio::test]
+async fn no_delegation_without_plan() {
+    let c = Client::new().await;
+    let (id, ids) = group(&c, "leader").await;
+    *c.app.engine.silent.lock().unwrap() = Some(ids[0].clone());
+    c.post(&format!("/api/groups/{id}/send"), json!({"text":"Tanya"})).await;
+    let messages = settled(&c, &id).await;
+    assert_eq!(c.app.engine.asked.lock().unwrap().len(), 1);
+    assert_eq!(messages[3]["status"], "failed");
+}
+
+#[tokio::test]
+async fn network_needs_manual_action_and_hybrid_needs_shared_input() {
+    for mode in ["network", "hybrid"] {
+        let c = Client::new().await;
+        let (id, ids) = group(&c, mode).await;
+        let path = format!("/api/groups/{id}/send");
+        assert_eq!(c.post(&path, json!({"text":"Tanya"})).await.status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            c.post(&path, json!({"text":"Tanya","to":[ids[0]],"network_input":"satu"})).await.status,
+            StatusCode::BAD_REQUEST
+        );
+        assert!(settled(&c, &id).await.is_empty());
+        if mode == "hybrid" {
+            c.post(&path, json!({"text":"Tanya","network_input":"satu\ndua"})).await;
+            assert_eq!(settled(&c, &id).await.len(), 4);
+            assert!(c.app.engine.asked.lock().unwrap()[0].1.contains("> satu\n> dua"));
+        }
+    }
+}
+
+#[tokio::test]
 async fn group_review_ends_with_first_member() {
     let c = Client::new().await;
     let (id, ids) = group(&c, "review").await;

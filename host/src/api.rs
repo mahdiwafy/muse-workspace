@@ -469,7 +469,9 @@ async fn state<E: Engine>(
     let groups: Vec<_> = data
         .groups
         .iter()
-        .map(|g| json!({ "id": g.id, "name": g.name, "mode": g.mode, "members": g.members }))
+        .map(
+            |g| json!({ "id": g.id, "name": g.name, "mode": g.mode, "members": g.members, "roles": g.roles }),
+        )
         .collect();
     Json(json!({
         "accounts": data.accounts, "skills": data.skills, "devices": devices, "groups": groups,
@@ -587,6 +589,7 @@ async fn remove_account<E: Engine>(State(app): Shared<E>, Path(id): Path<String>
         d.account_networks.remove(&id);
         for group in &mut d.groups {
             group.members.retain(|m| *m != id);
+            group.roles.remove(&id);
         }
         Ok(())
     })?;
@@ -1076,6 +1079,7 @@ async fn remove_agent<E: Engine>(State(app): Shared<E>, Path(id): Path<String>) 
         d.agents.retain(|a| a.id != id);
         for group in &mut d.groups {
             group.members.retain(|m| *m != id);
+            group.roles.remove(&id);
         }
         Ok(())
     })?;
@@ -1134,6 +1138,8 @@ struct GroupBody {
     name: String,
     mode: GroupMode,
     members: Vec<String>,
+    #[serde(default)]
+    roles: Option<std::collections::BTreeMap<String, String>>,
 }
 
 impl GroupBody {
@@ -1146,6 +1152,15 @@ impl GroupBody {
                 group.members.push(id);
             }
         }
+        if let Some(roles) = self.roles {
+            group.roles.clear();
+            for (id, role) in roles {
+                if group.members.contains(&id) && !role.trim().is_empty() {
+                    group.roles.insert(id, required(&role, 80)?);
+                }
+            }
+        }
+        group.roles.retain(|id, _| group.members.contains(id));
         if (2..=6).contains(&group.members.len()) {
             Ok(())
         } else {
@@ -1168,6 +1183,10 @@ async fn edit_group<E: Engine>(
     Path(id): Path<String>,
     Json(body): Json<GroupBody>,
 ) -> Outcome<Json<Group>> {
+    let running = app.running.lock().unwrap();
+    if running.get(&id).is_some_and(|task| !task.is_finished()) {
+        return Err(Failure::new(StatusCode::CONFLICT, "grup_masih_menjawab"));
+    }
     app.update(|d| {
         let known = members(d);
         let group = groups::find(d, &id)?;
@@ -1199,6 +1218,7 @@ struct GroupQuestion {
     skill_id: Option<String>,
     #[serde(default)]
     to: Vec<String>,
+    network_input: Option<String>,
 }
 
 async fn send_group<E: Engine>(
@@ -1208,7 +1228,14 @@ async fn send_group<E: Engine>(
 ) -> Outcome {
     let text = required(&body.text, usize::MAX)?;
     let skill = app.skill(body.skill_id.as_deref())?;
-    groups::start(&app, &id, &text, skills::compose(skill.as_ref(), &text), body.to)?;
+    groups::start(
+        &app,
+        &id,
+        &text,
+        skills::compose(skill.as_ref(), &text),
+        body.to,
+        body.network_input.as_deref(),
+    )?;
     done()
 }
 

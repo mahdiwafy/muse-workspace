@@ -1,6 +1,9 @@
 // --- Grup ---
 
 const MODES = {
+  leader: ['Team Leader', 'Ketua membagi tugas, lalu menyusun hasil akhir dari pekerjaan anggota.'],
+  network: ['Muse Network', 'Pilih kontak di laptop dan tinjau draf sebelum mengirim.'],
+  hybrid: ['Hybrid', 'Bagikan masukan Muse Network ke seluruh grup dan riwayatnya. Anggota pertama merangkum hasil.'],
   parallel: ['Serentak', 'Semua anggota menjawab sendiri-sendiri.'],
   review: ['Tinjau', 'Semua menjawab, lalu anggota pertama menyimpulkan.'],
   relay: ['Estafet', 'Bergiliran, masing-masing memperbaiki jawaban sebelumnya.'],
@@ -28,8 +31,33 @@ const chosenMembers = (g) => g.members.filter((m) => !groupTo.length || groupTo.
 function museCalls(g) {
   const isMuse = (id) => state.accounts.some((a) => a.id === id);
   const chosen = chosenMembers(g);
-  return chosen.filter(isMuse).length + (g.mode === 'review' && chosen.length > 1 && isMuse(chosen[0]) ? 1 : 0);
+  return chosen.filter(isMuse).length + (['review', 'leader', 'hybrid'].includes(g.mode) && chosen.length > 1 && isMuse(chosen[0]) ? 1 : 0);
 }
+function modeOptions(select, descriptions) {
+  for (const [value, [label, hint]] of Object.entries(MODES)) {
+    const option = new Option(descriptions ? label + ' · ' + hint : label, value);
+    option.disabled = value === 'network' && !state.local;
+    select.add(option);
+  }
+}
+
+$('smart-mode').onchange = guard(async () => {
+  const g = group();
+  const mode = $('smart-mode').value;
+  $('smart-mode').disabled = true;
+  try {
+    if (mode === 'network' && !g.members.some((id) => state.accounts.some((a) => a.id === id))) fail('Tambahkan akun Muse ke grup.');
+    await api('PATCH', '/groups/' + g.id, { name: g.name, members: g.members, mode });
+    g.mode = mode;
+    if (group() === g) {
+      setGroupTo([]);
+      pollGroup();
+    }
+  } finally {
+    $('smart-mode').disabled = false;
+    $('smart-mode').value = group()?.mode ?? 'parallel';
+  }
+});
 function setGroupTo(ids) {
   groupTo = ids;
   renderGroups();
@@ -38,20 +66,32 @@ function setGroupTo(ids) {
 function renderGroups() {
   const g = group();
   if (!g) groupId = null;
+  if (['network', 'hybrid'].includes(g?.mode)) groupTo = [];
   groupTo = groupTo.filter((id) => g?.members.includes(id));
   $('group-to').replaceChildren(...(groupTo.length ? ['Untuk:', ...groupTo.map((id) => h('button', {
     type: 'button', textContent: `${alias(id)} ✕`, ariaLabel: `Batal memilih ${alias(id)}`,
     onclick: () => { setGroupTo(groupTo.filter((x) => x !== id)); $('group-text').focus(); },
   }))] : []));
-  $('group-name').textContent = g ? g.name : 'Grup';
-  $('group-meta').textContent = g ? `${MODES[g.mode][0]} · ${museCalls(g)} pesan Muse tiap kirim` : '';
+  $('group-name').textContent = g ? g.name : 'Smart Group';
+  $('smart-tools').hidden = !g;
+  if (!$('smart-mode').options.length) modeOptions($('smart-mode'), false);
+  const network = g?.mode === 'network';
+  $('smart-mode').value = g?.mode ?? 'parallel';
+  $('network-input').hidden = g?.mode !== 'hybrid';
+  $('group-skill').hidden = network || !state.skills.length;
+  $('group-meta').textContent = !g ? '' : network ? 'Tinjau di Muse' : `${museCalls(g)} pesan Muse tiap kirim`;
+  $('group-text').placeholder = network ? 'Tugas untuk kontak Muse' : g?.mode === 'hybrid' ? 'Pesan untuk seluruh grup' : 'Tulis pesan, @ untuk memilih';
+  $('group-send').title = $('group-send').ariaLabel = network ? 'Pilih kontak' : 'Kirim';
+  $('group-send').replaceChildren(network ? 'Pilih kontak' : icon('send'));
+  $('group-send').classList.toggle('pick-peer', network);
   renderMemberGrid(g);
   showGroupLayout();
   $('groups').hidden = Boolean(g);
   $('add-group').hidden = Boolean(g);
   $('group-prompts').hidden = !g || !state.prompts.length;
   for (const id of ['all-groups', 'edit-group', 'group-discuss', 'group-network', 'group-layout', 'group-composer']) $(id).hidden = !g;
-  $('group-network').hidden = !g || !state.local;
+  $('group-network').hidden = !g || !state.local || network;
+  $('group-discuss').hidden = !g || network;
   $('groups').replaceChildren(...(state.groups.length ? state.groups.map((x) => h('li', {}, h('button', { onclick: () => openGroup(x.id) },
     h('b', { textContent: x.name }),
     h('span', { className: 'meta', textContent: `${MODES[x.mode][0]} · ${x.members.map(alias).join(', ')}` }))))
@@ -76,7 +116,10 @@ function renderMemberGrid(g) {
   const members = (g?.members ?? []).map((id) => {
     const account = state.accounts.find((a) => a.id === id);
     const agent = state.agents.find((a) => a.id === id);
-    return { id, account, name: alias(id), kind: account ? 'Akun Muse' : AGENT_KINDS[agent?.kind] ?? 'Akun dihapus' };
+    const type = account ? 'Akun Muse' : AGENT_KINDS[agent?.kind] ?? 'Akun dihapus';
+    const lead = id === g.members[0];
+    const kind = [lead && 'Ketua', g.roles?.[id] || type].filter(Boolean).join(' · ');
+    return { id, account, name: alias(id), kind };
   });
   const key = JSON.stringify([g?.id, members.map(({ id, name, kind }) => [id, name, kind])]);
   if (key === groupTileKey) return;
@@ -246,6 +289,9 @@ function openGroup(id) {
   groupShown = '';
   groupTo = [];
   $('group-text').value = '';
+  $('network-input').value = '';
+  $('smart-final').hidden = true;
+  $('smart-progress').textContent = '';
   $('group-messages').replaceChildren(h('p', { className: 'blank', textContent: 'Membuka grup…' }));
   renderGroups();
   pollGroup();
@@ -301,11 +347,28 @@ async function loadGroup(run) {
   try {
     const { group: g, running, approvals } = await api('GET', `/groups/${groupId}`);
     if (run !== groupRun) return;
+    const local = group();
+    if (local && (local.mode !== g.mode || local.name !== g.name ||
+        JSON.stringify([local.members, local.roles]) !== JSON.stringify([g.members, g.roles]))) {
+      Object.assign(local, { mode: g.mode, name: g.name, members: g.members, roles: g.roles });
+      renderGroups();
+    }
     $('group-stop').hidden = !running;
     $('group-send').hidden = running;
+    $('edit-group').disabled = running;
+    $('smart-mode').disabled = running;
+    $('group-network').disabled = running;
     const asked = g.messages.findLastIndex((m) => !m.account_id);
+    const latest = g.messages.slice(asked + 1);
+    const done = latest.filter((m) => m.status === 'done');
+    const final = latest.findLast((m) => m.summary && m.status === 'done');
+    $('smart-final').hidden = running || !final;
+    $('smart-final').onclick = () => ask({ title: 'Hasil akhir · ' + final.name, ok: 'Tutup',
+      body: [h('div', { className: 'msg summary', textContent: final.text })], submit: () => {} });
+    const progress = running ? `${done.length}/${latest.length} selesai · ${approvals.length ? 'Menunggu izin' : latest.filter((m) => m.status === 'answering').map((m) => m.name).join(', ') || 'Menunggu giliran'}` : MODES[g.mode][1];
+    $('smart-progress').textContent = progress;
     $('group-discuss').disabled = running || !g.messages.slice(asked + 1).some((m) => m.status === 'done');
-    const key = JSON.stringify([g.messages, approvals]);
+    const key = JSON.stringify([g.mode, g.messages, approvals]);
     if (key !== groupShown) {
       groupHistory = g.messages;
       groupApprovals = approvals;
@@ -316,7 +379,7 @@ async function loadGroup(run) {
       if (atEnd) box.scrollTop = box.scrollHeight;
       updateMemberTranscripts();
     }
-    openFirstGroupViews(asked);
+    if (g.mode !== 'network') openFirstGroupViews(asked);
   } catch (e) {
     if (run !== groupRun || e.code === 'belum_terhubung') return;
     if (e.code === 'tidak_ditemukan') {
@@ -334,9 +397,16 @@ $('group-composer').onsubmit = guard(async (e) => {
   const id = groupId;
   const text = $('group-text').value;
   if (!text.trim() || $('group-send').disabled || $('group-send').hidden) return;
+  if (group().mode === 'network') {
+    if (!state.local) return toast('Buka Muse Network di laptop.');
+    return openPeers(group().members[0], group().members);
+  }
+  const networkInput = group().mode === 'hybrid' ? $('network-input').value : null;
+  if (networkInput !== null && !networkInput.trim()) return $('network-input').focus();
   $('group-send').disabled = true;
   try {
-    await api('POST', `/groups/${id}/send`, { text, skill_id: $('group-skill').value || null, to: groupTo });
+    await api('POST', `/groups/${id}/send`, { text, skill_id: $('group-skill').value || null, to: groupTo, network_input: networkInput });
+    if (groupId === id && $('network-input').value === networkInput) $('network-input').value = '';
     if (groupId === id) autoOpenedMembers.clear();
     if (groupId === id && $('group-text').value === text) $('group-text').value = '';
     if (groupId === id) setGroupTo([]);
@@ -366,27 +436,47 @@ function editGroup(g) {
   if (people.length < 2) return toast('Tambahkan minimal dua akun, atau AI lain lewat Pengaturan.');
   const name = field('Nama grup', { required: true, maxLength: 60, value: g?.name ?? '', placeholder: 'Misalnya Tim riset' });
   const mode = field('Cara menjawab', {}, 'select');
-  mode.input.append(...Object.entries(MODES).map(([value, [label, text]]) => h('option', { value, textContent: `${label}: ${text}` })));
+  modeOptions(mode.input, true);
   mode.input.value = g?.mode ?? 'parallel';
-  const first = field('Anggota pertama', {}, 'select');
+  const first = field('Ketua / anggota pertama', {}, 'select');
   first.input.append(...people.map((a) => h('option', { value: a.id, textContent: a.name })));
   first.input.value = g?.members[0] ?? people[0].id;
   const boxes = people.map((a) => h('input', { type: 'checkbox', value: a.id, checked: g ? g.members.includes(a.id) : false }));
+  const roles = people.map((a) => h('input', { value: g?.roles?.[a.id] ?? '', maxLength: 80,
+    placeholder: 'Peran, misalnya Peneliti', ariaLabel: 'Peran ' + a.name }));
+  function refreshMembers() {
+    boxes.forEach((box, i) => {
+      box.disabled = box.value === first.input.value;
+      if (box.disabled) box.checked = true;
+      roles[i].hidden = !box.checked;
+    });
+  }
+  first.input.onchange = () => {
+    if (!g && !boxes.some((box) => !box.disabled && box.checked)) {
+      const previous = boxes.find((box) => box.disabled);
+      if (previous && !roles[boxes.indexOf(previous)].value) previous.checked = false;
+    }
+    refreshMembers();
+  };
+  for (const box of boxes) box.onchange = refreshMembers;
+  refreshMembers();
   ask({
     title: g ? `Atur ${g.name}` : 'Buat grup', ok: 'Simpan',
     body: [...name.nodes, ...mode.nodes,
-      h('label', { textContent: 'Anggota' }), ...boxes.map((b, i) => h('label', { className: 'check' }, b, people[i].name)),
-      ...first.nodes,
+      ...first.nodes, h('label', { textContent: 'Anggota dan peran' }),
+      ...boxes.flatMap((b, i) => [h('label', { className: 'check' }, b, people[i].name), roles[i]]),
       g ? h('div', { className: 'row' },
         h('button', { type: 'button', textContent: 'Ekspor obrolan', onclick: () => { $('dialog').close(); guard(exportGroup)(g); } }),
         h('button', { type: 'button', className: 'danger', textContent: 'Hapus grup', onclick: () => { $('dialog').close(); removeGroup(g); } })) : ''],
     submit: async () => {
       const chosen = boxes.filter((b) => b.checked).map((b) => b.value);
       const body = { name: name.input.value, mode: mode.input.value, members: [...new Set([first.input.value, ...chosen])] };
+      body.roles = Object.fromEntries(people.map((a, i) => [a.id, roles[i].value.trim()]).filter(([id, role]) => chosen.includes(id) && role));
+      if (body.mode === 'network' && !state.accounts.some((a) => chosen.includes(a.id))) fail('Tambahkan akun Muse ke grup.');
       const saved = g ? await api('PATCH', `/groups/${g.id}`, body) : await api('POST', '/groups', body);
-      const entry = { id: saved.id, name: saved.name, mode: saved.mode, members: saved.members };
+      const entry = { id: saved.id, name: saved.name, mode: saved.mode, members: saved.members, roles: saved.roles };
       state.groups = g ? state.groups.map((x) => (x.id === g.id ? entry : x)) : [...state.groups, entry];
-      if (g) renderGroups(); else openGroup(saved.id);
+      if (g) { renderGroups(); pollGroup(); } else openGroup(saved.id);
     },
   });
 }

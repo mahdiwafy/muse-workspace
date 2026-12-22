@@ -6,7 +6,7 @@ function renderSkills() {
     const chosen = select.value;
     select.replaceChildren(h('option', { value: '', textContent: 'Tanpa skill' }), ...state.skills.map((s) => h('option', { value: s.id, textContent: s.name })));
     if (state.skills.some((s) => s.id === chosen)) select.value = chosen;
-    select.hidden = !state.skills.length;
+    select.hidden = !state.skills.length || (select.id === 'group-skill' && group()?.mode === 'network');
   }
   $('skills').replaceChildren(...(state.skills.length ? state.skills.map((s) => h('li', {},
     h('div', {}, h('b', { textContent: s.name }), h('p', { textContent: s.description })),

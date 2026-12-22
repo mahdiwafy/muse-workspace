@@ -146,6 +146,9 @@ pub enum GroupMode {
     Review,
     /// Bergiliran, masing-masing melanjutkan jawaban sebelumnya.
     Relay,
+    Leader,
+    Network,
+    Hybrid,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
@@ -185,5 +188,6 @@ pub struct Group {
     pub mode: GroupMode,
     /// ID akun Muse atau `Agent`, menurut urutan giliran.
     pub members: Vec<String>,
+    pub roles: BTreeMap<String, String>,
     pub messages: Vec<GroupMessage>,
 }
