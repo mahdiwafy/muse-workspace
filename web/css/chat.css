@@ -215,7 +215,7 @@
   background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px;
   display: grid; gap: 10px; overflow-wrap: anywhere; white-space: normal; min-width: 0;
 }
-.map-source { border-left: 4px solid var(--accent); }
+.map-source { background: var(--tint); }
 .map-source .row { flex-wrap: wrap; gap: 8px; }
 .map-row small { color: var(--muted); display: block; margin-top: 6px; font-weight: 400; }
 .map-targets { display: grid; padding-left: 74px; gap: 12px; }
