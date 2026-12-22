@@ -44,6 +44,7 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
+    internal val peers = mutableStateMapOf<String, PeerState>()
     internal var peerMenu by mutableStateOf<PeerMenu?>(null)
     val drafts by viewModels<Drafts>()
     private var openTarget by mutableStateOf<String?>(null)
@@ -131,9 +132,9 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, resum
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var groupId by rememberSaveable { mutableStateOf<String?>(null) }
     var chats by remember { mutableStateOf(emptyMap<String, AccountChat>()) }
-    val peers = remember { mutableStateMapOf<String, PeerState>() }
     var visit by remember { mutableStateOf<PeerVisit?>(null) }
     val activity = context as MainActivity
+    val peers = activity.peers
     val holder = rememberSaveableStateHolder()
     val blocked = MuseVpn.blocked
     val visibleAccount = rememberUpdatedState(active.takeIf { resumed && !blocked })

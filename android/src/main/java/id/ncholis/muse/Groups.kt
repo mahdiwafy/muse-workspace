@@ -218,6 +218,7 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
     val scope = rememberCoroutineScope()
     val modeKey = "mode-${group.id}"
     var mode by remember { mutableStateOf(prefs.groupMode(group.id)) }
+    var networkTab by rememberSaveable(group.id) { mutableStateOf(mode == Mode.Network) }
     var chooseMode by remember { mutableStateOf(false) }
     var networkInput by remember { mutableStateOf("") }
     var draft by rememberSaveable(group.id) { mutableStateOf("") }
@@ -253,15 +254,22 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
         }) { Text("Ekspor") }
     }
     if (opened == null) {
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(!networkTab, {
+                if (mode == Mode.Network) chooseMode = true else networkTab = false
+            }, { Text("Workspace") })
+            FilterChip(networkTab, { networkTab = true }, { Text("Muse Network") }, enabled = !running)
+        }
         if (chooseMode) AlertDialog(onDismissRequest = { chooseMode = false },
             title = { Text("Cara kerja grup") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Mode.entries.forEach { option ->
+                    Mode.entries.filterNot { it == Mode.Network }.forEach { option ->
                         ListItem(headlineContent = { Text(option.label) }, supportingContent = { Text(option.description) },
                             leadingContent = { RadioButton(mode == option, onClick = null) },
                             modifier = Modifier.clickable {
                                 mode = option
+                                networkTab = false
                                 prefs.edit().putString(modeKey, option.name).apply()
                                 chooseMode = false
                             })
@@ -270,7 +278,7 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
                 }
             }, confirmButton = { TextButton({ chooseMode = false }) { Text("Tutup") } })
         val total = members.size + if (mode in listOf(Mode.TeamLeader, Mode.Tinjau, Mode.Hybrid)) 1 else 0
-        Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = MaterialTheme.shapes.medium,
+        if (!networkTab) Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = MaterialTheme.shapes.medium,
             color = MaterialTheme.colorScheme.primaryContainer) {
             Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -282,19 +290,16 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
                 if (!running) TextButton({ chooseMode = true }) { Text("Ganti mode") }
             }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+        if (!networkTab) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(!transcript, { transcript = false }, { Text("Anggota") })
             FilterChip(transcript, { transcript = true }, { Text("Percakapan") })
             results.lastOrNull()?.takeIf { it.summary && it.ok }?.let { final ->
                 TextButton({ detail = final }) { Text("Hasil akhir") }
             }
-            if (mode != Mode.Network) TextButton({
-                (context as MainActivity).peerMenu = PeerMenu(members.first().id, members.map { it.id }, draft)
-            }, enabled = members.isNotEmpty() && !running) { Text("Muse Network") }
         }
         if (members.size != group.members.size) Text("Ada anggota yang belum masuk.", Modifier.padding(12.dp))
-        if (!running && mode != Mode.Network) Text("Hingga $total kiriman • Ekspor hasil sebelum keluar",
+        if (!running && !networkTab) Text("Hingga $total kiriman • Ekspor hasil sebelum keluar",
             Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -307,7 +312,13 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
             SessionPage(session, visible = selected == id)
             LaunchedEffect(session) { session.observe() }
         } }
-        if (opened == null && transcript) LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(16.dp),
+        if (opened == null && networkTab) {
+            val activity = context as MainActivity
+            GroupConnections(members, activity.peers) { account, contact ->
+                activity.peerMenu = PeerMenu(account.id, members.map { it.id }, draft, contact)
+            }
+        }
+        if (opened == null && !networkTab && transcript) LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             items(results.toList()) { result ->
                 Column {
@@ -316,7 +327,7 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
                 }
             }
         }
-        if (opened == null && !transcript) LazyColumn(Modifier.fillMaxSize(), panels,
+        if (opened == null && !networkTab && !transcript) LazyColumn(Modifier.fillMaxSize(), panels,
             contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(group.members, key = { it }) { id ->
                 val account = members.find { it.id == id }
@@ -379,7 +390,7 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
             confirmButton = { TextButton({ detail = null }) { Text("Tutup") } })
     }
     if (opened != null) return
-    if (!running && mode == Mode.Hybrid) {
+    if (!running && !networkTab && mode == Mode.Hybrid) {
         OutlinedTextField(networkInput, { if (it.length <= 12000) networkInput = it },
             Modifier.fillMaxWidth().padding(horizontal = 12.dp), maxLines = 2,
             label = { Text("Kutipan Network untuk semua anggota") })
@@ -388,10 +399,10 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
         LinearProgressIndicator(Modifier.fillMaxWidth())
         TextButton({ job?.cancel() }) { Text("Hentikan putaran") }
     } else Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), maxLines = 4, placeholder = { Text("Pesan grup") })
+        OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), maxLines = 4, placeholder = { Text(if (networkTab) "Draf tugas untuk kontak" else "Pesan grup") })
         FilledTonalButton(enabled = draft.isNotBlank() && members.size == group.members.size &&
-            (mode != Mode.Hybrid || networkInput.isNotBlank()), onClick = {
-            if (mode == Mode.Network) {
+            (networkTab || mode != Mode.Hybrid || networkInput.isNotBlank()), onClick = {
+            if (networkTab) {
                 (context as MainActivity).peerMenu = PeerMenu(members.first().id, members.map { it.id }, draft)
                 return@FilledTonalButton
             }
@@ -432,6 +443,58 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
                     job = null
                 }
             }
-        }) { Text(if (mode == Mode.Network) "Pilih kontak" else "Kirim") }
+        }) { Text(if (networkTab) "Pilih kontak" else "Kirim") }
+    }
+}
+
+// Nama kontak resmi bisa berbeda dari alias yang disimpan di perangkat.
+@Composable
+private fun GroupConnections(members: List<Account>, peers: Map<String, PeerState>, manage: (Account, String?) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        item {
+            Text("Peta koneksi", style = MaterialTheme.typography.titleLarge)
+            Text("Nama kontak mengikuti Muse. Buka akun untuk memperbarui daftar, mengatur izin atau meninjau draf.",
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
+        items(members, key = { it.id }) { account ->
+            val peer = peers[account.id]
+            Column {
+                Card(onClick = { manage(account, null) }, colors = CardDefaults.cardColors(containerColor = colors.primaryContainer)) {
+                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AccountAvatar(account)
+                        Column(Modifier.weight(1f)) {
+                            Text(account.name, style = MaterialTheme.typography.titleMedium)
+                            Text(if (peer?.pending == true) "Aktivitas baru" else peer?.status ?: "Belum diperiksa",
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text(if (peer?.names.isNullOrEmpty()) "Cek koneksi" else "Kelola", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+                peer?.names?.forEachIndexed { i, name ->
+                    Row(Modifier.height(IntrinsicSize.Min)) {
+                        Canvas(Modifier.width(38.dp).fillMaxHeight()) {
+                            val x = size.width / 2
+                            val y = size.height * .58f
+                            val bend = androidx.compose.ui.geometry.Offset(x, y)
+                            drawLine(colors.primary, androidx.compose.ui.geometry.Offset(x, 0f),
+                                androidx.compose.ui.geometry.Offset(x, if (i == peer.names.lastIndex) y else size.height), 2.dp.toPx())
+                            drawLine(colors.primary, bend, androidx.compose.ui.geometry.Offset(size.width, y), 2.dp.toPx())
+                            drawCircle(colors.primary, 4.dp.toPx(), bend)
+                        }
+                        OutlinedCard(onClick = { manage(account, name) }, modifier = Modifier.padding(top = 10.dp).weight(1f)) {
+                            Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                Text(name, style = MaterialTheme.typography.titleSmall)
+                                Text("Kontak Muse", style = MaterialTheme.typography.labelMedium, color = colors.primary)
+                            }
+                        }
+                    }
+                }
+                peer?.events?.firstOrNull()?.let { Text(it, Modifier.padding(top = 8.dp),
+                    style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            }
+        }
     }
 }

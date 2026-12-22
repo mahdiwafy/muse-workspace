@@ -172,8 +172,8 @@
 #group-meta { overflow-wrap: anywhere; }
 /* Daftar akun berbagi ruang dengan percakapan pribadi. */
 @media (min-width: 860px) {
-  [data-tab=grup] .app:has(#group-layout:not([hidden])) { grid-template-columns: 82px 0 minmax(0, 1fr); }
-  [data-tab=grup] .app:has(#group-layout:not([hidden])) :is(.tank, .brand) { display: none; }
+  [data-tab=grup] .app:has(#group-composer:not([hidden])) { grid-template-columns: 82px 0 minmax(0, 1fr); }
+  [data-tab=grup] .app:has(#group-composer:not([hidden])) :is(.tank, .brand) { display: none; }
   [data-view=grup] > header { flex-wrap: wrap; }
   [data-view=grup] > header > div { flex-basis: 155px; }
 }
@@ -202,4 +202,36 @@
   [data-view=grup] header { flex-wrap: wrap; }
   [data-view=grup] header:has(#add-group[hidden]) > div { flex-basis: 100%; }
   [data-view=grup] header .meta { max-height: 53px; overflow: auto; }
+}
+
+:is(#group-network, #group-workspace)[aria-pressed=true] { background: var(--tint); color: var(--accent); border-color: var(--accent); }
+#connection-map {
+  grid-area: 3 / 1; overflow: auto; min-height: 0; container-type: inline-size;
+  padding: 24px max(var(--pad), (100% - 920px) / 2); background: var(--page);
+}
+#connection-map > p { margin: 6px 0 20px; }
+.map-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; margin-bottom: 24px; }
+.map-source, .map-contact {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px;
+  display: grid; gap: 10px; overflow-wrap: anywhere; white-space: normal; min-width: 0;
+}
+.map-source { border-left: 4px solid var(--accent); }
+.map-source .row { flex-wrap: wrap; gap: 8px; }
+.map-row small { color: var(--muted); display: block; margin-top: 6px; font-weight: 400; }
+.map-targets { display: grid; padding-left: 74px; gap: 12px; }
+.map-targets > p { line-height: 1.5; }
+.map-contact { position: relative; grid-template-columns: auto minmax(0, 1fr); align-items: center; text-align: left; }
+.map-contact .icon { color: var(--accent); }
+.map-contact::before, .map-contact::after { content: ""; position: absolute; pointer-events: none; }
+.map-contact::before { right: 100%; width: 37px; height: 2px; background: var(--accent); }
+.map-targets:has(.map-contact) { background: linear-gradient(var(--accent),var(--accent)) left center / 38px 2px no-repeat; }
+.map-contact::after { right: calc(100% + 36px); top: -8px; bottom: -8px; width: 2px; background: var(--accent); }
+.map-contact:first-child::after { top: 50%; }
+.map-contact:last-child::after { bottom: 50%; }
+.map-contact:only-child::after { top: calc(50% - 5px); width: 10px; height: 10px; right: calc(100% + 32px); border-radius: 50%; }
+@container (max-width: 560px) {
+  .map-row { grid-template-columns: minmax(0, 1fr); }
+  .map-targets, .map-targets:has(.map-contact) { padding: 14px 0 0 38px; background: none; }
+  .map-contact:first-child::after { top: -16px; }
+  .map-contact:only-child::after { width: 2px; height: auto; right: calc(100% + 36px); }
 }

@@ -34,7 +34,7 @@ Choose **Windows** to mix AI providers in a group or set a VPN per account. Choo
 ## Feature comparison
 
 > [!NOTE]
-> These tables describe `main`. Windows 0.6.0 and Android beta09 do not include all Smart Group modes yet.
+> These tables describe `main`. Windows 0.6.0 and Android beta09 do not include the new Smart Group map yet.
 
 ### Accounts and conversations
 
@@ -82,6 +82,32 @@ Choose **Windows** to mix AI providers in a group or set a VPN per account. Choo
 The Windows and Android backup formats are different. See the [Windows backup guide](#backup-and-privacy) or the [Android backup guide](#backup-and-export-on-android) before switching devices.
 
 ## Smart Group
+
+### Workspace or Muse Network?
+
+```mermaid
+flowchart TD
+    G["Smart Group"] --> W["Workspace"]
+    G --> N["Muse Network"]
+    W --> M["Choose a mode and assign roles"]
+    M --> R["Read replies and export results"]
+    N --> A["Choose a Muse account"]
+    A --> C{"Contact listed?"}
+    C -->|No| I["Check connections or review an invitation in Muse"]
+    I --> C
+    C -->|Yes| D["Select the contact and prepare a draft"]
+    D --> S["Review permissions and send in Muse"]
+    S -.->|Optional manual excerpt| H["Hybrid · share with the whole group"]
+    H --> R
+    classDef tab fill:#163963,color:#ffffff,stroke:#6399d4
+    classDef peer fill:#075c52,color:#ffffff,stroke:#39ad97
+    class W tab
+    class N,A,C,D,S,I peer
+```
+
+**Read the map** — Each line connects a local account to a contact last seen in its Muse list. A display name alone cannot identify another local account. On Windows, click **Cek koneksi** on each card. On Android, tap the card, select **Buka di Muse**, then return to the group. Open **Kelola** to review invitations or permissions. A blank map can mean the list has not been read yet.
+
+### Choose a workflow
 
 Choose **Grup → Buat grup** or edit an existing group. Pick a leader and assign optional roles. For example, one account can edit while two others research and write. On Android, tap **Jadikan ketua** to move a member to the first position. Select **Ganti mode** in the room to change how the team works.
 

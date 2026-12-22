@@ -17,7 +17,7 @@ import java.text.DateFormat
 import java.util.Date
 
 internal val invitePattern = Regex("""https://muse\.ai/peer/accept#[A-Za-z0-9_.-]{1,4096}""")
-internal data class PeerMenu(val account: String, val members: List<String>? = null, val draft: String = "")
+internal data class PeerMenu(val account: String, val members: List<String>? = null, val draft: String = "", val contact: String? = null)
 internal data class PeerVisit(val account: String, val link: String? = null, val contact: String? = null, val share: Boolean = false)
 
 internal data class PeerState(
@@ -74,9 +74,9 @@ internal fun PeerDialog(menu: PeerMenu, accounts: List<Account>, states: Map<Str
             Text("Peta koneksi", style = MaterialTheme.typography.titleSmall)
             Text(state.status)
             if (menu.members != null) OutlinedTextField(task, { task = it }, label = { Text("Tugas grup") }, maxLines = 5)
-            state.names.forEach { name ->
+            state.names.sortedByDescending { it == menu.contact && id == menu.account }.forEach { name ->
                 OutlinedCard(Modifier.fillMaxWidth()) {
-                    Text("${selected.name}  ↔  $name", Modifier.padding(12.dp))
+                    Text("${selected.name}  ↔  $name", Modifier.padding(12.dp), color = if (name == menu.contact && id == menu.account) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                     TextButton({ visit(PeerVisit(id, contact = name)) }) { Text("Izin dan percakapan") }
                     if (menu.members != null) TextButton({
                         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Tugas grup", "Koordinasikan tugas berikut dengan Muse milik $name melalui Muse Network. Minta persetujuan saya sebelum berbagi informasi pribadi.\n\n$task"))

@@ -1,5 +1,5 @@
 // Nama koneksi berasal dari Muse. Dua profil bisa memakai nama tampilan yang sama.
-function openPeers(id, members = null) {
+function openPeers(id, members = null, contact = null) {
   const accounts = state.accounts.filter((a) => !members || members.includes(a.id));
   if (!accounts.length) return toast('Pilih grup yang memiliki akun Muse.');
   const source = field('Akun Muse', {}, 'select');
@@ -33,7 +33,9 @@ function openPeers(id, members = null) {
     for (const item of pending) panel.append(action('Tinjau · ' + item.alias, () => show(item)));
     if (!pending.length) panel.append(line('Belum ada permintaan terdeteksi.'));
     panel.append(section('Peta koneksi'), line(heading ? [heading.status, heading.name].filter(Boolean).join(' · ') : 'Buka Muse Network untuk membaca koneksi.'));
-    for (const name of entry?.names ?? []) {
+    const names = [...(entry?.names ?? [])];
+    if (a.id === id && contact) names.sort((x, y) => Number(y === contact) - Number(x === contact));
+    for (const name of names) {
       const row = h('div', { className: 'row' }, h('strong', { textContent: a.alias }), '↔', h('span', { textContent: name }));
       row.append(action('Izin dan percakapan', () => show(a, { contact: name })));
       if (members) row.append(action('Siapkan kolaborasi', async () => {
@@ -72,4 +74,3 @@ function openPeers(id, members = null) {
 }
 
 $('network-activity').onclick = () => state.local ? openPeers(current) : openLiveNetwork();
-$('group-network').onclick = () => openPeers(current, group().members);

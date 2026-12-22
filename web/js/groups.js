@@ -13,6 +13,8 @@ let groupTimer;
 let groupShown = '';
 let groupRun = 0;
 let groupTranscript = false;
+let networkTab = false;
+let mapKey = '';
 let groupTileKey = '';
 let groupHistory = [];
 let groupApprovals = [];
@@ -35,6 +37,7 @@ function museCalls(g) {
 }
 function modeOptions(select, descriptions) {
   for (const [value, [label, hint]] of Object.entries(MODES)) {
+    if (value === 'network' && !descriptions) continue;
     const option = new Option(descriptions ? label + ' · ' + hint : label, value);
     option.disabled = value === 'network' && !state.local;
     select.add(option);
@@ -46,9 +49,9 @@ $('smart-mode').onchange = guard(async () => {
   const mode = $('smart-mode').value;
   $('smart-mode').disabled = true;
   try {
-    if (mode === 'network' && !g.members.some((id) => state.accounts.some((a) => a.id === id))) fail('Tambahkan akun Muse ke grup.');
     await api('PATCH', '/groups/' + g.id, { name: g.name, members: g.members, mode });
     g.mode = mode;
+    networkTab = false;
     if (group() === g) {
       setGroupTo([]);
       pollGroup();
@@ -65,8 +68,8 @@ function setGroupTo(ids) {
 
 function renderGroups() {
   const g = group();
-  if (!g) groupId = null;
-  if (['network', 'hybrid'].includes(g?.mode)) groupTo = [];
+  if (!g) { groupId = null; networkTab = false; }
+  if (networkTab || ['network', 'hybrid'].includes(g?.mode)) groupTo = [];
   groupTo = groupTo.filter((id) => g?.members.includes(id));
   $('group-to').replaceChildren(...(groupTo.length ? ['Untuk:', ...groupTo.map((id) => h('button', {
     type: 'button', textContent: `${alias(id)} ✕`, ariaLabel: `Batal memilih ${alias(id)}`,
@@ -75,9 +78,10 @@ function renderGroups() {
   $('group-name').textContent = g ? g.name : 'Smart Group';
   $('smart-tools').hidden = !g;
   if (!$('smart-mode').options.length) modeOptions($('smart-mode'), false);
-  const network = g?.mode === 'network';
+  const network = g && networkTab;
   $('smart-mode').value = g?.mode ?? 'parallel';
-  $('network-input').hidden = g?.mode !== 'hybrid';
+  if (g?.mode === 'network' && !network) $('smart-mode').selectedIndex = -1;
+  $('network-input').hidden = network || g?.mode !== 'hybrid';
   $('group-skill').hidden = network || !state.skills.length;
   $('group-meta').textContent = !g ? '' : network ? 'Tinjau di Muse' : `${museCalls(g)} pesan Muse tiap kirim`;
   $('group-text').placeholder = network ? 'Tugas untuk kontak Muse' : g?.mode === 'hybrid' ? 'Pesan untuk seluruh grup' : 'Tulis pesan, @ untuk memilih';
@@ -90,7 +94,13 @@ function renderGroups() {
   $('add-group').hidden = Boolean(g);
   $('group-prompts').hidden = !g || !state.prompts.length;
   for (const id of ['all-groups', 'edit-group', 'group-discuss', 'group-network', 'group-layout', 'group-composer']) $(id).hidden = !g;
-  $('group-network').hidden = !g || !state.local || network;
+  $('group-workspace').hidden = !g || !state.local;
+  $('group-network').hidden = !g || !state.local || !state.accounts.some((a) => g.members.includes(a.id));
+  $('group-workspace').ariaPressed = String(!network);
+  $('group-network').ariaPressed = String(Boolean(network));
+  $('group-layout').hidden = !g || network;
+  $('smart-mode').hidden = Boolean(network);
+  $('smart-progress').textContent = network ? 'Pilih akun untuk membaca koneksi. Draf dikirim hanya setelah kamu meninjaunya di Muse.' : g ? MODES[g.mode][1] : '';
   $('group-discuss').hidden = !g || network;
   if (!g) {
     $('group-meta').textContent = state.groups.length ? state.groups.length + ' grup · Pilih tim untuk melanjutkan' : 'Satukan akun Muse dan AI lain dalam satu tim.';
@@ -118,10 +128,68 @@ function groupCard(team) {
     h('span', { className: 'team-roster' }, ...rows)));
 }
 
+function switchGroupTab(network) {
+  if (networkTab === network) return;
+  networkTab = network;
+  if (network) closeGroupViews();
+  renderGroups();
+  pollGroup();
+}
+$('group-network').onclick = () => switchGroupTab(true);
+$('group-workspace').onclick = () => {
+  if (group().mode === 'network') {
+    const mode = field('Pilih mode Workspace', {}, 'select');
+    modeOptions(mode.input, false);
+    mode.input.value = 'parallel';
+    return ask({ title: 'Kembali ke Workspace', ok: 'Gunakan mode', body: mode.nodes, submit: async () => {
+      const g = group();
+      await api('PATCH', '/groups/' + g.id, { name: g.name, members: g.members, mode: mode.input.value });
+      g.mode = mode.input.value;
+      switchGroupTab(false);
+    } });
+  }
+  switchGroupTab(false);
+};
+
+function showConnections(g, data) {
+  const accounts = g.members.map((id) => state.accounts.find((a) => a.id === id)).filter(Boolean);
+  const key = JSON.stringify(accounts.map((a) => [a.id, a.alias, data[a.id], g.roles?.[a.id]]));
+  if (key === mapKey) return;
+  mapKey = key;
+  const map = $('connection-map');
+  const rows = accounts.map((a) => {
+    const entry = data[a.id];
+    const names = entry?.names ?? [];
+    const check = h('button', { type: 'button', textContent: 'Cek koneksi', ariaLabel: 'Cek koneksi ' + a.alias,
+      onclick: guard(async () => {
+        check.disabled = true;
+        try {
+          await api('POST', '/accounts/' + a.id + '/network/peers', {});
+          toast('Biarkan daftar koneksi Muse terbuka sampai peta diperbarui.');
+        } finally { check.disabled = false; }
+      }) });
+    const card = h('div', { className: 'map-source' },
+      h('div', { className: 'row' }, avatar(a), h('strong', { textContent: a.alias })),
+      h('span', { className: 'meta', textContent: [g.roles?.[a.id], entry?.current?.status || 'Belum diperiksa'].filter(Boolean).join(' · ') }),
+      h('div', { className: 'row' }, check, h('button', { type: 'button', textContent: 'Kelola', onclick: () => openPeers(a.id, g.members) })));
+    const contacts = names.map((name) => h('button', { type: 'button', className: 'map-contact',
+      onclick: () => openPeers(a.id, g.members, name) }, icon('group'), h('span', {}, h('b', { textContent: name }),
+      h('small', { textContent: 'Kontak Muse · Tinjau' }))));
+    const list = h('div', { className: 'map-targets' }, ...contacts);
+    if (!names.length) list.append(h('p', { className: 'meta', textContent: entry?.updated ?
+      'Belum ada kontak terbaca. Buka Kelola untuk berbagi undangan.' : 'Cek koneksi untuk membaca daftar kontak di Muse.' }));
+    return h('article', { className: 'map-row' }, card, list,
+      entry?.updated ? h('small', { textContent: 'Terakhir dibaca ' + new Date(entry.updated).toLocaleString('id-ID') }) : null);
+  });
+  map.replaceChildren(h('h3', { textContent: 'Peta koneksi' }),
+    h('p', { className: 'meta', textContent: 'Garis menunjukkan kontak yang terbaca di Muse. Nama kontak bisa berbeda dari nama akun lokal.' }), ...rows);
+}
+
 function showGroupLayout() {
   const g = group();
-  $('group-members').hidden = !g || groupTranscript;
-  $('group-messages').hidden = !g || !groupTranscript;
+  $('connection-map').hidden = !g || !networkTab;
+  $('group-members').hidden = !g || networkTab || groupTranscript;
+  $('group-messages').hidden = !g || networkTab || !groupTranscript;
   $('group-layout').textContent = groupTranscript ? 'Panel anggota' : 'Percakapan';
 }
 $('group-layout').onclick = () => {
@@ -289,7 +357,7 @@ function resumeGroupView(id) {
 }
 
 function openFirstGroupViews(asked) {
-  if (groupTranscript || asked < 0 || !wide.matches || !groupVisible()) return;
+  if (networkTab || groupTranscript || asked < 0 || !wide.matches || !groupVisible()) return;
   const active = new Set(groupHistory.slice(asked + 1)
     .filter((m) => m.status === 'answering' || m.status === 'done').map((m) => m.account_id));
   for (const tile of groupTiles.values()) {
@@ -302,6 +370,9 @@ function openFirstGroupViews(asked) {
 function openGroup(id) {
   closeGroupViews();
   groupId = id;
+  networkTab = state.local && group()?.mode === 'network';
+  mapKey = '';
+  $('connection-map').replaceChildren();
   groupTranscript = false;
   groupHistory = [];
   groupApprovals = [];
@@ -379,15 +450,16 @@ async function loadGroup(run) {
     $('edit-group').disabled = running;
     $('smart-mode').disabled = running;
     $('group-network').disabled = running;
+    $('group-workspace').disabled = running;
     const asked = g.messages.findLastIndex((m) => !m.account_id);
     const latest = g.messages.slice(asked + 1);
     const done = latest.filter((m) => m.status === 'done');
     const final = latest.findLast((m) => m.summary && m.status === 'done');
-    $('smart-final').hidden = running || !final;
+    $('smart-final').hidden = networkTab || running || !final;
     $('smart-final').onclick = () => ask({ title: 'Hasil akhir · ' + final.name, ok: 'Tutup',
       body: [h('div', { className: 'msg summary', textContent: final.text })], submit: () => {} });
     const progress = running ? `${done.length}/${latest.length} selesai · ${approvals.length ? 'Menunggu izin' : latest.filter((m) => m.status === 'answering').map((m) => m.name).join(', ') || 'Menunggu giliran'}` : MODES[g.mode][1];
-    $('smart-progress').textContent = progress;
+    if (!networkTab) $('smart-progress').textContent = progress;
     $('smart-meter').hidden = !running;
     $('smart-meter').max = latest.length || 1;
     $('smart-meter').value = done.length;
@@ -403,7 +475,11 @@ async function loadGroup(run) {
       if (atEnd) box.scrollTop = box.scrollHeight;
       updateMemberTranscripts();
     }
-    if (g.mode !== 'network') openFirstGroupViews(asked);
+    if (networkTab) {
+      const data = await api('GET', '/network/peers');
+      if (run !== groupRun || !networkTab) return;
+      showConnections(g, data);
+    } else if (g.mode !== 'network') openFirstGroupViews(asked);
   } catch (e) {
     if (run !== groupRun || e.code === 'belum_terhubung') return;
     if (e.code === 'tidak_ditemukan') {
@@ -421,7 +497,7 @@ $('group-composer').onsubmit = guard(async (e) => {
   const id = groupId;
   const text = $('group-text').value;
   if (!text.trim() || $('group-send').disabled || $('group-send').hidden) return;
-  if (group().mode === 'network') {
+  if (networkTab || group().mode === 'network') {
     if (!state.local) return toast('Buka Muse Network di laptop.');
     return openPeers(group().members[0], group().members);
   }
@@ -500,7 +576,7 @@ function editGroup(g) {
       const saved = g ? await api('PATCH', `/groups/${g.id}`, body) : await api('POST', '/groups', body);
       const entry = { id: saved.id, name: saved.name, mode: saved.mode, members: saved.members, roles: saved.roles };
       state.groups = g ? state.groups.map((x) => (x.id === g.id ? entry : x)) : [...state.groups, entry];
-      if (g) { renderGroups(); pollGroup(); } else openGroup(saved.id);
+      if (g) { networkTab = state.local && saved.mode === "network"; renderGroups(); pollGroup(); } else openGroup(saved.id);
     },
   });
 }

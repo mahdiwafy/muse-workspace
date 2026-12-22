@@ -34,7 +34,7 @@ Pilih **Windows** untuk memakai beberapa AI dalam satu grup atau mengatur VPN pe
 ## Perbandingan fitur
 
 > [!NOTE]
-> Tabel ini mengikuti kode di `main`. Rilis Windows 0.6.0 dan Android beta09 belum menyertakan semua mode Smart Group.
+> Tabel ini mengikuti kode di `main`. Rilis Windows 0.6.0 dan Android beta09 belum menyertakan peta Smart Group terbaru.
 
 ### Akun dan percakapan
 
@@ -82,6 +82,32 @@ Pilih **Windows** untuk memakai beberapa AI dalam satu grup atau mengatur VPN pe
 Format cadangan Windows dan Android berbeda. Lihat [panduan cadangan Windows](#backup-dan-privasi) atau [panduan cadangan Android](#cadangan-dan-ekspor-di-android) sebelum pindah perangkat.
 
 ## Smart Group
+
+### Workspace atau Muse Network?
+
+```mermaid
+flowchart TD
+    G["Smart Group"] --> W["Workspace"]
+    G --> N["Muse Network"]
+    W --> M["Pilih mode dan bagi peran"]
+    M --> R["Baca jawaban dan ekspor hasil"]
+    N --> A["Pilih akun Muse"]
+    A --> C{"Kontak terlihat?"}
+    C -->|Belum| I["Cek koneksi atau tinjau undangan di Muse"]
+    I --> C
+    C -->|Ya| D["Pilih kontak dan siapkan draf"]
+    D --> S["Tinjau izin dan kirim di Muse"]
+    S -.->|Kutip manual jika perlu| H["Hybrid · bagikan ke seluruh grup"]
+    H --> R
+    classDef tab fill:#163963,color:#ffffff,stroke:#6399d4
+    classDef peer fill:#075c52,color:#ffffff,stroke:#39ad97
+    class W tab
+    class N,A,C,D,S,I peer
+```
+
+**Cara membaca peta** — Garis menghubungkan akun lokal dengan kontak yang terakhir terbaca di Muse. Nama kontak saja tidak cukup untuk memastikan identitas akun lokal lain. Di Windows, klik **Cek koneksi** di setiap kartu. Di Android, ketuk kartu, pilih **Buka di Muse**, lalu kembali ke grup. Gunakan **Kelola** untuk meninjau undangan atau izin. Peta kosong bisa berarti daftar kontak belum terbaca.
+
+### Pilih cara kerja
 
 Buka **Grup → Buat grup** atau atur grup yang sudah ada. Pilih anggota dan ketua, lalu isi peran jika perlu. Misalnya, jadikan satu akun sebagai editor, satu sebagai peneliti, dan satu sebagai penulis. Di Android, ketuk **Jadikan ketua** untuk memindahkan anggota ke urutan pertama. Pilih mode di ruang grup. Di Android, ketuk **Ganti mode**.
 
