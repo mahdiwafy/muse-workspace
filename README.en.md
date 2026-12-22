@@ -95,7 +95,7 @@ flowchart TD
     A --> C{"Contact listed?"}
     C -->|No| I["Check connections or review an invitation in Muse"]
     I --> C
-    C -->|Yes| D["Select the contact and prepare a draft"]
+    C -->|Yes| D["Select a card, write and copy a draft"]
     D --> S["Review permissions and send in Muse"]
     S -.->|Optional manual excerpt| H["Hybrid · share with the whole group"]
     H --> R
@@ -107,6 +107,8 @@ flowchart TD
 
 **Read the map** — Each line connects a local account to a contact last seen in its Muse list. A display name alone cannot identify another local account. On Windows, click **Cek koneksi** on each card. On Android, tap the card, select **Buka di Muse**, then return to the group. Open **Kelola** to review invitations or permissions. A blank map can mean the list has not been read yet.
 
+**First run** — Open **Workspace**, select **Serentak** and ask for two headline ideas. Read the answers in **Percakapan**. Use **Muse Network** for an individual contact. The two tabs keep separate drafts. To send a copied draft, choose **Conversation → Ask Muse about this** in Muse. Moving dots illustrate connections, not live transfers.
+
 ### Choose a workflow
 
 Choose **Grup → Buat grup** or edit an existing group. Pick a leader and assign optional roles. For example, one account can edit while two others research and write. On Android, tap **Jadikan ketua** to move a member to the first position. Select **Ganti mode** in the room to change how the team works.
@@ -117,7 +119,7 @@ Choose **Grup → Buat grup** or edit an existing group. Pick a leader and assig
 | Improve a draft | **Estafet** | Each member builds on the previous answer. |
 | Get a second opinion | **Tinjau** | Everyone answers, then the first member reviews the results. |
 | Divide a project | **Team Leader** | The leader plans, members work in parallel, then the leader combines their work if every task succeeds. A failed plan stops delegation. |
-| Work with a contact | **Muse Network** | Choose **Pilih kontak** and review the draft in Muse. Adding members does not connect accounts or grant permissions. |
+| Work with a contact | **Muse Network** | Select a contact card, write your task, then choose **Salin draf → Buka di Muse**. Paste and review the draft in Muse. Adding members does not connect accounts or grant permissions. |
 | Use feedback from a contact | **Hybrid** | Paste up to 12,000 characters for the entire group. The leader summarizes the answers. |
 
 > [!IMPORTANT]

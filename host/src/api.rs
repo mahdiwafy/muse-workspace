@@ -609,6 +609,8 @@ struct PeerAction {
     contact: Option<String>,
     #[serde(default)]
     share: bool,
+    #[serde(default)]
+    background: bool,
 }
 
 async fn show_peers<E: Engine>(
@@ -620,10 +622,12 @@ async fn show_peers<E: Engine>(
     let lock = app.lock(&id);
     let _turn = lock.lock().await;
     let contact = action.contact.as_deref();
-    if contact.is_some_and(|name| name.is_empty() || name.chars().count() > 80 || action.share) {
+    if (action.background && (action.share || contact.is_some()))
+        || contact.is_some_and(|name| name.is_empty() || name.chars().count() > 80 || action.share)
+    {
         return Err(Failure::bad("kontak_tidak_sah"));
     }
-    app.engine.show_peers(&id, contact, action.share).await?;
+    app.engine.show_peers(&id, contact, action.share, action.background).await?;
     done()
 }
 

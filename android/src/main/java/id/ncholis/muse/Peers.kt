@@ -79,8 +79,7 @@ internal fun PeerDialog(menu: PeerMenu, accounts: List<Account>, states: Map<Str
                     Text("${selected.name}  ↔  $name", Modifier.padding(12.dp), color = if (name == menu.contact && id == menu.account) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                     TextButton({ visit(PeerVisit(id, contact = name)) }) { Text("Izin dan percakapan") }
                     if (menu.members != null) TextButton({
-                        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Tugas grup", "Koordinasikan tugas berikut dengan Muse milik $name melalui Muse Network. Minta persetujuan saya sebelum berbagi informasi pribadi.\n\n$task"))
-                        Toast.makeText(context, "Draf disalin. Pilih Conversation → Ask Muse about this, lalu tempel dan tinjau.", Toast.LENGTH_LONG).show()
+                        copyPeerDraft(context, name, task)
                         visit(PeerVisit(id, contact = name))
                     }, enabled = task.isNotBlank()) { Text("Siapkan kolaborasi") }
                 }
@@ -93,4 +92,9 @@ internal fun PeerDialog(menu: PeerMenu, accounts: List<Account>, states: Map<Str
         }
     }, confirmButton = { TextButton({ visit(PeerVisit(id)) }, enabled = link.isBlank()) { Text("Buka di Muse") } },
         dismissButton = { TextButton(close) { Text("Tutup") } })
+}
+
+internal fun copyPeerDraft(context: android.content.Context, name: String, task: String) {
+    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Tugas grup", "Koordinasikan tugas berikut dengan Muse milik $name melalui Muse Network. Minta persetujuan saya sebelum berbagi informasi pribadi.\n\n$task"))
+    Toast.makeText(context, "Draf disalin. Pilih Conversation → Ask Muse about this, lalu tempel dan tinjau.", Toast.LENGTH_LONG).show()
 }

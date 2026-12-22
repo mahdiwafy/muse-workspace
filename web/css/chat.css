@@ -235,3 +235,26 @@
   .map-contact:first-child::after { top: -16px; }
   .map-contact:only-child::after { width: 2px; height: auto; right: calc(100% + 36px); }
 }
+
+#peer-target { grid-column: 1/-1; flex-wrap: wrap; gap: 8px; font-size: .88rem; }
+#peer-label { flex: 1; overflow-wrap: anywhere; }
+.map-contact[aria-pressed=true] { border-color: var(--accent); background: var(--tint); }
+.map-contact::before { top: calc(50% - 1px); }
+.map-pulse { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .map-pulse {
+    display: block; position: absolute; z-index: 1; pointer-events: none;
+    top: calc(50% - 4px); right: 100%; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 0 3px var(--tint);
+    animation: peer-flow 2s ease-in-out infinite;
+  }
+  .map-contact:only-child .map-pulse { --distance: -66px; }
+  @container (max-width: 560px) {
+    .map-contact:only-child .map-pulse { --distance: -32px; }
+  }
+}
+@keyframes peer-flow {
+  0% { transform: translateX(var(--distance, -32px)); opacity: 0; }
+  20%, 75% { opacity: 1; }
+  100% { transform: translateX(0); opacity: 0; }
+}

@@ -153,6 +153,10 @@
       <div class="chips prompts" id="group-prompts" role="group" aria-label="Prompt cepat"></div>
       <div id="group-messages" role="log" aria-label="Percakapan grup" tabindex="0"></div>
       <form id="group-composer">
+        <div id="peer-target" class="row" hidden>
+          <strong id="peer-label"></strong>
+          <button type="button" id="peer-open">Buka di Muse ↗</button>
+        </div>
         <label class="sr" for="group-skill">Skill</label>
         <textarea id="network-input" rows="2" maxlength="12000" aria-label="Masukan Muse Network untuk dibagikan ke anggota" placeholder="Tempel masukan Muse Network yang boleh dibagikan ke anggota" hidden></textarea>
         <select id="group-skill"></select>

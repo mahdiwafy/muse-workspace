@@ -171,7 +171,7 @@ impl Engine for Fake {
     async fn peer_states(&self) -> Vec<(String, Value)> {
         Vec::new()
     }
-    async fn show_peers(&self, id: &str, _: Option<&str>, _: bool) -> Result<(), EngineError> {
+    async fn show_peers(&self, id: &str, _: Option<&str>, _: bool, _: bool) -> Result<(), EngineError> {
         self.show_login(id).await
     }
     async fn open_invite(&self, id: &str, _: tauri::Url) -> Result<(), EngineError> {

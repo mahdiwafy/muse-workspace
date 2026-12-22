@@ -45,6 +45,7 @@ import java.util.UUID
 
 class MainActivity : ComponentActivity() {
     internal val peers = mutableStateMapOf<String, PeerState>()
+    internal var groupVisit by mutableStateOf<PeerVisit?>(null)
     internal var peerMenu by mutableStateOf<PeerMenu?>(null)
     val drafts by viewModels<Drafts>()
     private var openTarget by mutableStateOf<String?>(null)
@@ -178,6 +179,13 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, resum
         }
     }
     val current = active
+    if (!blocked) activity.groupVisit?.let { request ->
+        LaunchedEffect(request) {
+            activity.groupVisit = null
+            visit = request
+            open(request.account)
+        }
+    }
     if (!blocked) activity.peerMenu?.let { menu ->
         val choices = ids.filter { (multi || it == "default") && (menu.members == null || it in menu.members) }
         PeerDialog(menu, choices.map { prefs.account(it) }, peers, { activity.peerMenu = null }) {

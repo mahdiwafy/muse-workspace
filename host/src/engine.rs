@@ -104,6 +104,7 @@ pub trait Engine: Send + Sync + 'static {
         id: &str,
         contact: Option<&str>,
         share: bool,
+        background: bool,
     ) -> impl Future<Output = Reply<()>> + Send;
     fn open_invite(&self, id: &str, url: tauri::Url) -> impl Future<Output = Reply<()>> + Send;
     fn remove(&self, id: &str) -> impl Future<Output = Reply<()>> + Send;

@@ -1039,14 +1039,22 @@ impl Engine for MuseEngine {
         states
     }
 
-    async fn show_peers(&self, id: &str, contact: Option<&str>, share: bool) -> Result<(), EngineError> {
+    async fn show_peers(
+        &self,
+        id: &str,
+        contact: Option<&str>,
+        share: bool,
+        background: bool,
+    ) -> Result<(), EngineError> {
         let lease = self.lease(id).await?;
         let moving = lease.window.moving.clone();
         let _moving = moving.lock().await;
         if self.asking(id) {
             return Err(EngineError::InGroup);
         }
-        lease.win.show().and_then(|()| lease.win.set_focus()).map_err(|_| EngineError::Timeout)?;
+        if !background {
+            lease.win.show().and_then(|()| lease.win.set_focus()).map_err(|_| EngineError::Timeout)?;
+        }
         let mut js = include_str!("scripts/network_activity.js").replace("__OPEN_PANEL__", "false");
         let mut navigate = contact.is_some() || share;
         for _ in 0..24 {

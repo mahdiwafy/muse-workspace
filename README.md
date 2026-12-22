@@ -95,7 +95,7 @@ flowchart TD
     A --> C{"Kontak terlihat?"}
     C -->|Belum| I["Cek koneksi atau tinjau undangan di Muse"]
     I --> C
-    C -->|Ya| D["Pilih kontak dan siapkan draf"]
+    C -->|Ya| D["Pilih kartu, tulis dan salin draf"]
     D --> S["Tinjau izin dan kirim di Muse"]
     S -.->|Kutip manual jika perlu| H["Hybrid · bagikan ke seluruh grup"]
     H --> R
@@ -107,6 +107,8 @@ flowchart TD
 
 **Cara membaca peta** — Garis menghubungkan akun lokal dengan kontak yang terakhir terbaca di Muse. Nama kontak saja tidak cukup untuk memastikan identitas akun lokal lain. Di Windows, klik **Cek koneksi** di setiap kartu. Di Android, ketuk kartu, pilih **Buka di Muse**, lalu kembali ke grup. Gunakan **Kelola** untuk meninjau undangan atau izin. Peta kosong bisa berarti daftar kontak belum terbaca.
 
+**Coba pertama kali** — Buka **Workspace**, pilih **Serentak**, lalu minta dua ide judul. Baca jawaban di **Percakapan**. Untuk menghubungi satu kontak, buka **Muse Network**. Kedua tab menyimpan draf terpisah. Untuk mengirim draf yang sudah disalin, pilih **Conversation → Ask Muse about this** di Muse. Titik bergerak menggambarkan koneksi dan tidak menandakan pengiriman data.
+
 ### Pilih cara kerja
 
 Buka **Grup → Buat grup** atau atur grup yang sudah ada. Pilih anggota dan ketua, lalu isi peran jika perlu. Misalnya, jadikan satu akun sebagai editor, satu sebagai peneliti, dan satu sebagai penulis. Di Android, ketuk **Jadikan ketua** untuk memindahkan anggota ke urutan pertama. Pilih mode di ruang grup. Di Android, ketuk **Ganti mode**.
@@ -117,7 +119,7 @@ Buka **Grup → Buat grup** atau atur grup yang sudah ada. Pilih anggota dan ket
 | Perbaiki draf | **Estafet** | Setiap anggota melanjutkan jawaban sebelumnya. |
 | Cari pendapat kedua | **Tinjau** | Semua menjawab, lalu anggota pertama meninjau hasilnya. |
 | Bagi pekerjaan | **Team Leader** | Ketua membagi tugas, anggota bekerja serentak, lalu ketua merangkum jika semua tugas berhasil. Jika rencana gagal, tugas tidak diteruskan. |
-| Hubungi kontak | **Muse Network** | Tekan **Pilih kontak** dan periksa draf di Muse. Menambah anggota tidak otomatis membuat koneksi atau menyetujui izin. |
+| Hubungi kontak | **Muse Network** | Klik kartu kontak, tulis tugas, lalu pilih **Salin draf → Buka di Muse**. Tempel dan periksa draf di Muse. Menambah anggota tidak otomatis membuat koneksi atau menyetujui izin. |
 | Gunakan masukan kontak | **Hybrid** | Tempel kutipan hingga 12.000 karakter untuk seluruh grup. Ketua merangkum jawaban. |
 
 > [!IMPORTANT]
