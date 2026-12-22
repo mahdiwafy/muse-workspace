@@ -123,6 +123,34 @@ class Session(private val context: Context, private val profile: String, val sav
         return runCatching { JSONObject(JSONTokener(value).nextValue() as String) }.getOrNull()
     }
 
+    var openingActivity by mutableStateOf(false)
+        private set
+
+    suspend fun openNetworkActivity() {
+        if (openingActivity || switching || sending) return
+        openingActivity = true
+        original = true
+        val start = generation
+        try {
+            val js = script("network_activity")
+            repeat(12) { attempt ->
+                delay(if (attempt == 0) 150L else 300L)
+                if (!samePage(start) || !original) return
+                when (runScript(js.replace("__OPEN_PANEL__", (attempt == 0).toString()))?.optString("status")) {
+                    "open", "selected" -> return
+                    "waiting" -> Unit
+                    else -> {
+                        error = "Halaman Muse belum siap. Coba lagi setelah masuk."
+                        return
+                    }
+                }
+            }
+            error = "Aktivitas jaringan belum ditemukan. Periksa menu Aktivitas di Muse."
+        } finally {
+            openingActivity = false
+        }
+    }
+
     suspend fun observe(onlyQuota: Boolean = false, onReply: ((String) -> Unit)? = null) {
         var previousReply: String? = null
         var watching = false

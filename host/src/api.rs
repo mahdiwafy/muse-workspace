@@ -727,6 +727,7 @@ async fn relay<E: Engine>(app: &App<E>, device: &str, page: &mut E::View, socket
                     Event::Popup => Message::text(json!({ "popup": true }).to_string()),
                     Event::Link(url) => Message::text(json!({ "link": url }).to_string()),
                     Event::Editing(on) => Message::text(json!({ "editing": on }).to_string()),
+                    Event::NetworkActivity(found) => Message::text(json!({ "networkActivity": found }).to_string()),
                     Event::End(reason) => return reason.into(),
                 };
                 let sent = tokio::time::timeout(Duration::from_secs(20), socket.send(message)).await;

@@ -294,6 +294,7 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Account
                     if (accounts.size > 1) Icon(Icons.Default.ArrowDropDown, "Ganti akun chat")
                 }
                 Text(when {
+                    session.openingActivity -> "Membuka aktivitas jaringan…"
                     session.switching -> "Membuka obrolan…"
                     session.sending -> "Memproses…"
                     session.loading -> "Menghubungkan…"
@@ -332,6 +333,10 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Account
                             }, enabled = session.ready)
                         }
                     }
+                    DropdownMenuItem({ Text("Aktivitas jaringan Muse") }, {
+                        menu = false
+                        scope.launch { session.openNetworkActivity() }
+                    }, enabled = !busy && !session.loading && !session.needsLogin && !session.openingActivity)
                     DropdownMenuItem({ Text("Muat ulang") }, { menu = false; session.page.reload() })
                 }
             }

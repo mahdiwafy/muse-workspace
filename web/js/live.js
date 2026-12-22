@@ -24,6 +24,7 @@ function museViewer({ root, canvas, keys, status, type }, notice, onEnd) {
   let resizeTimer;
 
   function close() {
+    if (request && !request.groupId) $('network-activity').removeAttribute('aria-busy');
     request = null;
     clearTimeout(reconnectTimer);
     const ws = connection?.ws;
@@ -58,6 +59,10 @@ function museViewer({ root, canvas, keys, status, type }, notice, onEnd) {
       if (connection !== me) return;
       if (typeof data === 'string') {
         const note = JSON.parse(data);
+        if (note.networkActivity !== undefined) {
+          $('network-activity').removeAttribute('aria-busy');
+          if (!note.networkActivity) toast('Aktivitas jaringan belum ditemukan. Periksa menu Aktivitas di Muse.');
+        }
         if (note.popup) toast('Muse membuka jendela baru di laptop. Selesaikan di sana.');
         if (note.editing !== undefined && matchMedia('(pointer: coarse)').matches) {
           if (note.editing) keys.focus();
@@ -82,12 +87,17 @@ function museViewer({ root, canvas, keys, status, type }, notice, onEnd) {
       if (connection === me && order === me.frame) {
         if (canvas.width !== image.width || canvas.height !== image.height) Object.assign(canvas, { width: image.width, height: image.height });
         canvas.getContext('2d').drawImage(image, 0, 0);
+        if (selection.activity) {
+          selection.activity = false;
+          tell({ t: 'networkactivity' });
+        }
         status.textContent = '';
       }
       image.close();
     };
     ws.onclose = () => {
       if (connection !== me) return;
+      if (!groupId) $('network-activity').removeAttribute('aria-busy');
       connection = null;
       status.textContent = 'Sambungan terputus. Menyambung lagi…';
       reconnectTimer = setTimeout(async () => {
@@ -198,6 +208,12 @@ function museViewer({ root, canvas, keys, status, type }, notice, onEnd) {
   type.onclick = () => keys.focus();
 
   return {
+    openActivity() {
+      if (!request || !request.visible()) return;
+      $('network-activity').setAttribute('aria-busy', 'true');
+      if (connection?.ws.readyState === WebSocket.OPEN && canvas.width) tell({ t: 'networkactivity' });
+      else request.activity = true;
+    },
     open(id, groupId, visible) {
       close();
       notice(null);
@@ -223,6 +239,12 @@ const personalMuse = museViewer({
 });
 
 function closeLive() { personalMuse.close(); }
+$('network-activity').onclick = () => {
+  if (!current || !chatVisible()) return;
+  if (mode !== 'asli') setMode('asli');
+  else if ($('live-status').textContent) pollSoon();
+  personalMuse.openActivity();
+};
 function openLive() {
   if (current && chatVisible()) {
     const id = current;

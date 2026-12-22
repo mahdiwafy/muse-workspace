@@ -36,7 +36,7 @@ function renderChatHead() {
   $('chat-sub').textContent = a ? [a.logged_in ? networkName(a) : 'Perlu login',
     f && ('Sisa ' + (f.extra ? 'tambahan ' : 'kuota ') + f.left + '%')].filter(Boolean).join(' · ') : '';
   $('prompts').hidden = !a || !state.prompts.length;
-  for (const id of ['export', 'with-skill', 'main-chat', 'new-chat', 'continue', 'text', 'send', 'skill']) $(id).disabled = !a;
+  for (const id of ['network-activity', 'export', 'with-skill', 'main-chat', 'new-chat', 'continue', 'text', 'send', 'skill']) $(id).disabled = !a;
 }
 
 function setNotice(text, label, action) {

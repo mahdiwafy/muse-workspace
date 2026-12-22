@@ -4,10 +4,7 @@ use crate::{engine::EngineError, muse::eval};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{
-    sync::atomic::{AtomicU32, Ordering},
-    time::Duration,
-};
+use std::time::Duration;
 use tauri::WebviewWindow;
 use tokio::{
     sync::{broadcast, mpsc, watch},
@@ -29,13 +26,14 @@ pub enum Event {
     Link(String),
     /// Kursor sedang berada di kotak isian.
     Editing(bool),
+    NetworkActivity(bool),
     End(&'static str),
 }
 
 pub trait View: Send + 'static {
     /// Aman dibatalkan di tengah jalan.
     fn next(&mut self) -> impl std::future::Future<Output = Event> + Send;
-    fn input(&self, input: Input);
+    fn input(&mut self, input: Input);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
@@ -50,6 +48,7 @@ pub enum Press {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "t", rename_all = "lowercase")]
 pub enum Input {
+    NetworkActivity,
     Size { w: u32, h: u32, dpr: f64 },
     Mouse { kind: Press, x: f64, y: f64, held: bool, clicks: u8 },
     Wheel { x: f64, y: f64, dx: f64, dy: f64 },
@@ -60,6 +59,7 @@ pub enum Input {
 impl Input {
     fn commands(self) -> Vec<(&'static str, Value)> {
         match self {
+            Self::NetworkActivity => vec![],
             Self::Size { w, h, dpr } => {
                 let (w, h) = (w.clamp(280, 2560), h.clamp(200, 2560));
                 let scale = if dpr.is_finite() { dpr.clamp(1.0, 2.0) } else { 1.0 };
@@ -224,7 +224,10 @@ pub struct LiveView<L> {
     active: Box<dyn Fn() -> bool + Send + Sync>,
     tasks: [JoinHandle<()>; 2],
     on_muse: fn(&WebviewWindow) -> bool,
-    width: AtomicU32,
+    width: u32,
+    uncover: Option<JoinHandle<()>>,
+    activity: Option<JoinHandle<()>>,
+    feedback: mpsc::Sender<Event>,
     _lease: L,
 }
 
@@ -239,6 +242,7 @@ impl<L: Send + 'static> LiveView<L> {
         let mut frames = screen.frames.clone();
         frames.mark_unchanged();
         let (tx, events) = mpsc::channel(16);
+        let feedback = tx.clone();
         let mut notes = screen.notes.subscribe();
         let relay = tx.clone();
         let forward = tokio::spawn(async move {
@@ -283,7 +287,10 @@ impl<L: Send + 'static> LiveView<L> {
             active,
             tasks: [forward, watch],
             on_muse,
-            width: AtomicU32::new(0),
+            width: 0,
+            uncover: None,
+            activity: None,
+            feedback,
             _lease: lease,
         })
     }
@@ -318,14 +325,50 @@ impl<L: Send + 'static> View for LiveView<L> {
         }
     }
 
-    fn input(&self, input: Input) {
+    fn input(&mut self, input: Input) {
         if !(self.active)() || self.tasks[1].is_finished() {
+            return;
+        }
+        if let Input::NetworkActivity = input {
+            if self.activity.as_ref().is_some_and(|task| !task.is_finished()) {
+                return;
+            }
+            if let Some(task) = self.uncover.take() {
+                task.abort();
+            }
+            let win = self.win.clone();
+            let on_muse = self.on_muse;
+            let feedback = self.feedback.clone();
+            self.activity = Some(tokio::spawn(async move {
+                let mut found = false;
+                for attempt in 0..12 {
+                    if !on_muse(&win) {
+                        break;
+                    }
+                    let js = include_str!("scripts/network_activity.js")
+                        .replace("__OPEN_PANEL__", if attempt == 0 { "true" } else { "false" });
+                    let Ok(state) = eval(&win, &js).await else { break };
+                    match state["status"].as_str() {
+                        Some("selected" | "open") => {
+                            found = true;
+                            break;
+                        }
+                        Some("waiting") => tokio::time::sleep(Duration::from_millis(300)).await,
+                        _ => break,
+                    }
+                }
+                let _ = feedback.send(Event::NetworkActivity(found)).await;
+            }));
             return;
         }
         // Papan ketik ponsel hanya mengubah tinggi, jadi panel yang sengaja dibuka tidak ikut tertutup.
         if let Input::Size { w, .. } = input {
-            if self.width.swap(w, Ordering::Relaxed) != w {
-                tokio::spawn(uncover(self.win.clone(), self.on_muse));
+            if self.width != w && self.activity.is_none() {
+                self.width = w;
+                if let Some(task) = self.uncover.take() {
+                    task.abort();
+                }
+                self.uncover = Some(tokio::spawn(uncover(self.win.clone(), self.on_muse)));
             }
         }
         for (method, params) in input.commands() {
@@ -336,6 +379,9 @@ impl<L: Send + 'static> View for LiveView<L> {
 
 impl<L> Drop for LiveView<L> {
     fn drop(&mut self) {
+        for task in [self.uncover.take(), self.activity.take()].into_iter().flatten() {
+            task.abort();
+        }
         for task in &self.tasks {
             task.abort();
         }

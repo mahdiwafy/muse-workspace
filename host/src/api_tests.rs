@@ -73,7 +73,7 @@ impl View for FakeView {
         }
         std::future::pending().await
     }
-    fn input(&self, input: Input) {
+    fn input(&mut self, input: Input) {
         self.0.lock().unwrap().push(input);
     }
 }
