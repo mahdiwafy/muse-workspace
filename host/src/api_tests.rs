@@ -168,6 +168,15 @@ impl Engine for Fake {
     async fn main_chat(&self, _: &str) -> Result<(), EngineError> {
         Ok(())
     }
+    async fn peer_states(&self) -> Vec<(String, Value)> {
+        Vec::new()
+    }
+    async fn show_peers(&self, id: &str, _: Option<&str>, _: bool) -> Result<(), EngineError> {
+        self.show_login(id).await
+    }
+    async fn open_invite(&self, id: &str, _: tauri::Url) -> Result<(), EngineError> {
+        self.show_login(id).await
+    }
     async fn show_login(&self, id: &str) -> Result<(), EngineError> {
         self.shown.lock().unwrap().push(id.into());
         Ok(())
@@ -359,6 +368,25 @@ async fn skill_is_put_before_message() {
     assert_eq!(c.app.engine.sent.lock().unwrap()[0], "Jawab singkat.\n\n---\n\nHalo");
     let gone = json!({ "text": "Halo", "skill_id": "tidak-ada" });
     assert_eq!(c.post(&format!("/api/accounts/{id}/chat"), gone).await.status, 404);
+}
+
+#[tokio::test]
+async fn peer_invites_only_open_official_links_for_the_chosen_account() {
+    let c = Client::new().await;
+    let id = c.add("Tujuan").await;
+    let path = format!("/api/accounts/{id}/network/invite");
+    for link in [
+        "https://example.org/peer/accept#demo",
+        "https://muse.ai/peer/accept#",
+        "https://muse.ai/peer/accept#abc/def",
+    ] {
+        assert_eq!(c.post(&path, json!({"text":link})).await.status, 400);
+    }
+    assert!(c.app.engine.shown.lock().unwrap().is_empty());
+    let link = "https://muse.ai/peer/accept#abc.de_f-0";
+    assert_eq!(c.post(&path, json!({"text":link})).await.status, 200);
+    assert_eq!(*c.app.engine.shown.lock().unwrap(), vec![id]);
+    assert!(c.app.engine.sent.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

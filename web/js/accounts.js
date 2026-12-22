@@ -233,6 +233,21 @@ $('add-account').onclick = () => {
   });
 };
 
+function openMuseInvite(a) {
+  const link = field('Tautan undangan Muse Network', { type: 'password', required: true, autocomplete: 'off', placeholder: 'https://muse.ai/peer/accept#…' });
+  $('dialog').addEventListener('close', () => { link.input.value = ''; }, { once: true });
+  ask({
+    title: 'Undangan untuk ' + a.alias, ok: 'Tinjau di Muse',
+    body: [...link.nodes, h('p', { textContent: 'Halaman akun ini akan beralih ke undangan. Periksa pengirim dan izin di Muse sebelum menyetujui.' })],
+    submit: async () => {
+      const text = link.input.value.trim();
+      if (!/^https:\/\/muse\.ai\/peer\/accept#[\w.-]{1,4096}$/.test(text)) fail('Gunakan tautan undangan resmi Muse Network.');
+      await api('POST', `/accounts/${a.id}/network/invite`, { text });
+      link.input.value = '';
+    },
+  });
+}
+
 function editAccount(a) {
   const alias = field('Nama akun', { required: true, maxLength: 60, value: a.alias });
   const tags = field('Tag, pisahkan dengan koma', { value: a.tags.join(', ') });
@@ -242,6 +257,7 @@ function editAccount(a) {
     body: [...alias.nodes, ...tags.nodes, h('div', { className: 'row' },
       h('button', { type: 'button', textContent: 'Perbarui kuota', onclick: close(() => refresh(a.id)) }),
       h('button', { type: 'button', textContent: a.logged_in ? 'Buka di laptop' : 'Login di laptop', onclick: close(() => login(a.id)) }),
+      state.local ? h('button', { type: 'button', textContent: 'Buka undangan Muse', onclick: close(() => openMuseInvite(a)) }) : null,
       h('button', { type: 'button', textContent: 'Redeem kode', onclick: close(() => redeem(a)) }),
       h('button', { type: 'button', textContent: 'Ekspor obrolan', onclick: close(() => exportAccount(a)) }),
       state.local ? h('button', { type: 'button', textContent: 'Atur VPN', onclick: () => { $('dialog').close(); editAccountVpn(a); } }) : '',

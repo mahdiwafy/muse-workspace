@@ -120,6 +120,7 @@ pub struct App<E> {
     /// Kapan tiap grup terakhir dibuka di web.
     groups_seen: Mutex<HashMap<String, i64>>,
     unread: Mutex<HashMap<String, Unread>>,
+    peers: Mutex<HashMap<String, Value>>,
     /// Dipegang selama pengaturan VPN diterapkan.
     applying: tokio::sync::Mutex<()>,
 }
@@ -141,6 +142,7 @@ impl<E: Engine> App<E> {
             group_turns: tokio::sync::Semaphore::new(2),
             groups_seen: Mutex::default(),
             unread: Mutex::default(),
+            peers: Mutex::default(),
             applying: tokio::sync::Mutex::default(),
         }))
     }
@@ -307,6 +309,9 @@ pub fn router<E: Engine>(app: Arc<App<E>>) -> Router {
         .route("/accounts/{id}/network", put(edit_account_network).delete(remove_account_network))
         .route("/accounts/{id}/network/test", post(test_account_network))
         .route("/accounts/{id}/login", post(login))
+        .route("/accounts/{id}/network/invite", post(open_invite))
+        .route("/accounts/{id}/network/peers", post(show_peers))
+        .route("/network/peers", get(peer_list))
         .route("/accounts/{id}/refresh", post(refresh))
         .route("/accounts/{id}/new-chat", post(new_chat))
         .route("/accounts/{id}/main-chat", post(main_chat))
@@ -588,6 +593,55 @@ async fn remove_account<E: Engine>(State(app): Shared<E>, Path(id): Path<String>
     app.apply_network().await;
     app.locks.lock().unwrap().remove(&id);
     app.unread.lock().unwrap().remove(&id);
+    app.peers.lock().unwrap().remove(&id);
+    done()
+}
+
+async fn peer_list<E: Engine>(State(app): Shared<E>) -> Json<HashMap<String, Value>> {
+    Json(app.peers.lock().unwrap().clone())
+}
+
+#[derive(Deserialize)]
+struct PeerAction {
+    contact: Option<String>,
+    #[serde(default)]
+    share: bool,
+}
+
+async fn show_peers<E: Engine>(
+    State(app): Shared<E>,
+    Path(id): Path<String>,
+    Json(action): Json<PeerAction>,
+) -> Outcome {
+    app.account(&id)?;
+    let lock = app.lock(&id);
+    let _turn = lock.lock().await;
+    let contact = action.contact.as_deref();
+    if contact.is_some_and(|name| name.is_empty() || name.chars().count() > 80 || action.share) {
+        return Err(Failure::bad("kontak_tidak_sah"));
+    }
+    app.engine.show_peers(&id, contact, action.share).await?;
+    done()
+}
+
+async fn open_invite<E: Engine>(
+    State(app): Shared<E>,
+    Path(id): Path<String>,
+    Json(body): Json<FillBody>,
+) -> Outcome {
+    app.account(&id)?;
+    let link = body.text.trim();
+    let token = link.strip_prefix("https://muse.ai/peer/accept#").unwrap_or_default();
+    if token.is_empty()
+        || token.len() > 4096
+        || !token.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+    {
+        return Err(Failure::bad("undangan_tidak_sah"));
+    }
+    let url = tauri::Url::parse(link).map_err(|_| Failure::bad("undangan_tidak_sah"))?;
+    let lock = app.lock(&id);
+    let _turn = lock.lock().await;
+    app.engine.open_invite(&id, url).await?;
     done()
 }
 
@@ -1193,6 +1247,40 @@ pub async fn watch<E: Engine>(app: Arc<App<E>>) {
     loop {
         tokio::time::sleep(Duration::from_secs(3)).await;
         app.check_alerts().await;
+        for (id, snapshot) in app.engine.peer_states().await {
+            let Ok(account) = app.account(&id) else { continue };
+            let notify = {
+                let mut all = app.peers.lock().unwrap();
+                let entry = all.entry(id.clone()).or_insert_with(|| json!({"history": []}));
+                let changed = entry["current"] != snapshot;
+                let notify = (snapshot["pending"] == true && entry["current"]["pending"] != true)
+                    || (snapshot["fresh"] == true && entry["current"]["fresh"] != true);
+                if changed {
+                    if let Some(names) = snapshot.get("names") {
+                        entry["names"] = names.clone();
+                        entry["activity"] = snapshot["activity"].clone();
+                        entry["updated"] = json!(now_ms());
+                    }
+                    if entry["current"]["status"] != snapshot["status"]
+                        || entry["current"]["name"] != snapshot["name"]
+                    {
+                        if let Some(history) = entry["history"].as_array_mut() {
+                            history.insert(0, json!({"time": now_ms(), "status": snapshot["status"], "name": snapshot["name"]}));
+                            history.truncate(40);
+                        }
+                    }
+                    entry["current"] = snapshot;
+                }
+                notify
+            };
+            if notify {
+                app.notify(
+                    &format!("{} · Muse Network", account.alias),
+                    "Ada aktivitas atau permintaan baru untuk ditinjau.",
+                    &format!("peers={id}"),
+                );
+            }
+        }
         app.check_vpn_requests().await;
     }
 }

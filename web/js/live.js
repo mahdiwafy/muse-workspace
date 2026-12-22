@@ -61,7 +61,7 @@ function museViewer({ root, canvas, keys, status, type }, notice, onEnd) {
         const note = JSON.parse(data);
         if (note.networkActivity !== undefined) {
           $('network-activity').removeAttribute('aria-busy');
-          if (!note.networkActivity) toast('Aktivitas jaringan belum ditemukan. Periksa menu Aktivitas di Muse.');
+          if (!note.networkActivity) toast('Buka Muse Network dari menu navigasi Muse.');
         }
         if (note.popup) toast('Muse membuka jendela baru di laptop. Selesaikan di sana.');
         if (note.editing !== undefined && matchMedia('(pointer: coarse)').matches) {
@@ -239,7 +239,7 @@ const personalMuse = museViewer({
 });
 
 function closeLive() { personalMuse.close(); }
-$('network-activity').onclick = () => {
+function openLiveNetwork() {
   if (!current || !chatVisible()) return;
   if (mode !== 'asli') setMode('asli');
   else if ($('live-status').textContent) pollSoon();

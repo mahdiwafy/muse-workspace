@@ -50,7 +50,8 @@ function renderGroups() {
   $('groups').hidden = Boolean(g);
   $('add-group').hidden = Boolean(g);
   $('group-prompts').hidden = !g || !state.prompts.length;
-  for (const id of ['all-groups', 'edit-group', 'group-discuss', 'group-layout', 'group-composer']) $(id).hidden = !g;
+  for (const id of ['all-groups', 'edit-group', 'group-discuss', 'group-network', 'group-layout', 'group-composer']) $(id).hidden = !g;
+  $('group-network').hidden = !g || !state.local;
   $('groups').replaceChildren(...(state.groups.length ? state.groups.map((x) => h('li', {}, h('button', { onclick: () => openGroup(x.id) },
     h('b', { textContent: x.name }),
     h('span', { className: 'meta', textContent: `${MODES[x.mode][0]} · ${x.members.map(alias).join(', ')}` }))))

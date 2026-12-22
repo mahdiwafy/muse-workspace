@@ -46,6 +46,7 @@ async function start() {
       await load();
     }
     // Tautan dari notifikasi Windows.
+    if (state.local && state.accounts.some((a) => a.id === hash.get('peers'))) openPeers(hash.get('peers'));
     if (state.accounts.some((a) => a.id === hash.get('akun'))) { select(hash.get('akun'), false); go('chat'); }
     if (state.groups.some((g) => g.id === hash.get('grup'))) { openGroup(hash.get('grup')); go('grup'); }
     refreshStale();

@@ -14,6 +14,7 @@ pub const JS: &[u8] = concat!(
     include_str!("../../web/js/explore.js"),
     include_str!("../../web/js/update.js"),
     include_str!("../../web/js/settings.js"),
+    include_str!("../../web/js/peers.js"),
     include_str!("../../web/js/start.js"),
 )
 .as_bytes();

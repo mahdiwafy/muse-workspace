@@ -1021,6 +1021,66 @@ impl Engine for MuseEngine {
         self.go_home(&lease, false).await
     }
 
+    async fn peer_states(&self) -> Vec<(String, Value)> {
+        let ids: Vec<_> = self.slots.lock().keys().cloned().collect();
+        let mut states = Vec::new();
+        let script = include_str!("scripts/peers.js").replace("__PEER_ACTION__", "null");
+        for id in ids {
+            let Some(win) = self.app.get_webview_window(&label(&id)) else { continue };
+            if !on_muse(&win) {
+                continue;
+            }
+            if let Ok(value) = eval(&win, &script).await {
+                if value.is_object() {
+                    states.push((id, value));
+                }
+            }
+        }
+        states
+    }
+
+    async fn show_peers(&self, id: &str, contact: Option<&str>, share: bool) -> Result<(), EngineError> {
+        let lease = self.lease(id).await?;
+        let moving = lease.window.moving.clone();
+        let _moving = moving.lock().await;
+        if self.asking(id) {
+            return Err(EngineError::InGroup);
+        }
+        lease.win.show().and_then(|()| lease.win.set_focus()).map_err(|_| EngineError::Timeout)?;
+        let mut js = include_str!("scripts/network_activity.js").replace("__OPEN_PANEL__", "false");
+        let mut navigate = contact.is_some() || share;
+        for _ in 0..24 {
+            if on_muse(&lease.win) {
+                if let Ok(value) = eval(&lease.win, &js).await {
+                    if matches!(value["status"].as_str(), Some("open" | "selected")) {
+                        if !navigate {
+                            return Ok(());
+                        }
+                        navigate = false;
+                        let action = serde_json::json!({"name": contact, "share": share});
+                        js = include_str!("scripts/peers.js").replace("__PEER_ACTION__", &action.to_string());
+                    }
+                    if value["status"] == "unavailable" {
+                        return Err(EngineError::NeedsLogin);
+                    }
+                }
+            }
+            time::sleep(Duration::from_millis(350)).await;
+        }
+        Err(EngineError::PageChanged)
+    }
+
+    async fn open_invite(&self, id: &str, url: Url) -> Result<(), EngineError> {
+        let lease = self.lease(id).await?;
+        let moving = lease.window.moving.clone();
+        let _moving = moving.lock().await;
+        if self.asking(id) {
+            return Err(EngineError::InGroup);
+        }
+        lease.win.navigate(url).map_err(|_| EngineError::PageChanged)?;
+        lease.win.show().and_then(|()| lease.win.set_focus()).map_err(|_| EngineError::Timeout)
+    }
+
     async fn show_login(&self, id: &str) -> Result<(), EngineError> {
         let lease = self.lease(id).await?;
         lease.win.show().and_then(|()| lease.win.set_focus()).map_err(|_| EngineError::Timeout)

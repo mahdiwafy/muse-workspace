@@ -126,18 +126,32 @@ class Session(private val context: Context, private val profile: String, val sav
     var openingActivity by mutableStateOf(false)
         private set
 
-    suspend fun openNetworkActivity() {
+    internal suspend fun openNetworkActivity(request: PeerVisit) {
+        val link = request.link
         if (openingActivity || switching || sending) return
+        if (!MuseVpn.allowed()) return
+        if (link != null) {
+            if (!invitePattern.matches(link)) return
+            original = true
+            page.loadUrl(link)
+            return
+        }
         openingActivity = true
         original = true
         val start = generation
         try {
-            val js = script("network_activity")
+            var js = script("network_activity")
+            var navigate = request.share || request.contact != null
             repeat(12) { attempt ->
                 delay(if (attempt == 0) 150L else 300L)
                 if (!samePage(start) || !original) return
                 when (runScript(js.replace("__OPEN_PANEL__", (attempt == 0).toString()))?.optString("status")) {
-                    "open", "selected" -> return
+                    "open", "selected" -> {
+                        if (!navigate) return
+                        navigate = false
+                        val action = JSONObject().put("name", request.contact).put("share", request.share)
+                        js = script("peers").replace("__PEER_ACTION__", action.toString())
+                    }
                     "waiting" -> Unit
                     else -> {
                         error = "Halaman Muse belum siap. Coba lagi setelah masuk."
@@ -145,18 +159,19 @@ class Session(private val context: Context, private val profile: String, val sav
                     }
                 }
             }
-            error = "Aktivitas jaringan belum ditemukan. Periksa menu Aktivitas di Muse."
+            error = "Buka Muse Network dari menu navigasi Muse."
         } finally {
             openingActivity = false
         }
     }
 
-    suspend fun observe(onlyQuota: Boolean = false, onReply: ((String) -> Unit)? = null) {
+    suspend fun observe(onlyQuota: Boolean = false, onPeers: ((JSONObject) -> Unit)? = null, onReply: ((String) -> Unit)? = null) {
         var previousReply: String? = null
         var watching = false
         var seenApproval = false
         var lastPage = -1
         var nextQuota = 0L
+        val peerScript = if (onPeers == null) "" else script("peers").replace("__PEER_ACTION__", "null")
         val read = if (onlyQuota) "" else script("read_chat").replace("__LIMIT__", "80")
         while (true) {
             delay(if (ready && !sending && !watching && onReply != null && !onlyQuota) 3000L else 1500L)
@@ -168,6 +183,7 @@ class Session(private val context: Context, private val profile: String, val sav
                 lastPage = generation
                 nextQuota = 0
             }
+            if (onPeers != null) runScript(peerScript)?.let(onPeers)
             val chat = if (onlyQuota) null else runScript(read)
             if (generation != lastPage || switching) continue
             needsLogin = chat?.optBoolean("loggedIn", true) == false

@@ -17,6 +17,9 @@
 #messages > .msg:not(.user) + .msg:not(.user) { margin-top: -13px; }
 #mode { color: var(--accent); background: var(--tint); border-color: transparent; }
 #mode:hover { border-color: var(--accent); }
+.peer-summary { display: grid; gap: 8px; overflow-wrap: anywhere; }
+.peer-summary h3 { margin-top: 10px; font-size: .95rem; }
+.peer-summary .row { padding: 10px; border-radius: 10px; background: var(--tint); }
 #chat-status { grid-row: 3; align-self: end; justify-self: center; margin: 6px; padding: 4px 12px; background: var(--surface); border-radius: 8px; color: var(--accent); pointer-events: none; z-index: 1; }
 #chat-status:empty { display: none; }
 .notice { grid-row: 2; display: flex; align-items: center; gap: 10px; padding: 9px var(--pad); color: var(--warning); background: light-dark(#fff6e3,#372c1e); }

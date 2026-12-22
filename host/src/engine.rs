@@ -98,6 +98,14 @@ pub trait Engine: Send + Sync + 'static {
     /// Kembali ke obrolan utama.
     fn main_chat(&self, id: &str) -> impl Future<Output = Reply<()>> + Send;
     fn show_login(&self, id: &str) -> impl Future<Output = Reply<()>> + Send;
+    fn peer_states(&self) -> impl Future<Output = Vec<(String, serde_json::Value)>> + Send;
+    fn show_peers(
+        &self,
+        id: &str,
+        contact: Option<&str>,
+        share: bool,
+    ) -> impl Future<Output = Reply<()>> + Send;
+    fn open_invite(&self, id: &str, url: tauri::Url) -> impl Future<Output = Reply<()>> + Send;
     fn remove(&self, id: &str) -> impl Future<Output = Reply<()>> + Send;
     fn cookies(&self, id: &str) -> impl Future<Output = Reply<Vec<SavedCookie>>> + Send;
     fn set_cookies(&self, id: &str, cookies: Vec<SavedCookie>) -> impl Future<Output = Reply<()>> + Send;

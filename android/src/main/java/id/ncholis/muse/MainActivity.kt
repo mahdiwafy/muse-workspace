@@ -44,6 +44,7 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
+    internal var peerMenu by mutableStateOf<PeerMenu?>(null)
     val drafts by viewModels<Drafts>()
     private var openTarget by mutableStateOf<String?>(null)
     private var resumed by mutableStateOf(false)
@@ -130,6 +131,9 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, resum
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var groupId by rememberSaveable { mutableStateOf<String?>(null) }
     var chats by remember { mutableStateOf(emptyMap<String, AccountChat>()) }
+    val peers = remember { mutableStateMapOf<String, PeerState>() }
+    var visit by remember { mutableStateOf<PeerVisit?>(null) }
+    val activity = context as MainActivity
     val holder = rememberSaveableStateHolder()
     val blocked = MuseVpn.blocked
     val visibleAccount = rememberUpdatedState(active.takeIf { resumed && !blocked })
@@ -142,6 +146,11 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, resum
     }
     LaunchedEffect(target, blocked) {
         if (target == null) return@LaunchedEffect
+        if (target.startsWith("peers/") && target.removePrefix("peers/") in ids) {
+            activity.peerMenu = PeerMenu(target.removePrefix("peers/"))
+            consume()
+            return@LaunchedEffect
+        }
         val group = target.startsWith("group-") && prefs.contains(target)
         val account = target in ids && (multi || target == "default")
         if (group || account) {
@@ -160,6 +169,7 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, resum
         consume()
     }
     LaunchedEffect(blocked, ids) {
+        peers.keys.toList().filterNot { it in ids }.forEach { peers.remove(it) }
         chats = if (blocked) emptyMap() else chats.filterKeys { it in ids }
         if (blocked && active != null) {
             active = null
@@ -167,9 +177,22 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, resum
         }
     }
     val current = active
+    if (!blocked) activity.peerMenu?.let { menu ->
+        val choices = ids.filter { (multi || it == "default") && (menu.members == null || it in menu.members) }
+        PeerDialog(menu, choices.map { prefs.account(it) }, peers, { activity.peerMenu = null }) {
+            activity.peerMenu = null
+            visit = it
+            open(it.account)
+        }
+    }
     if (!blocked) chats.forEach { (id, chat) -> key(id) {
         LaunchedEffect(chat) {
-            chat.session.observe { reply ->
+            chat.session.observe(onPeers = { snapshot ->
+                val old = peers[id] ?: PeerState()
+                val next = old.update(snapshot)
+                peers[id] = next
+                if (next.pending && !old.pending) alert(context, "Aktivitas baru di Muse Network · ${prefs.getString(id, "Muse")}", "peers/$id")
+            }) { reply ->
                 if (visibleAccount.value != id) {
                     prefs.edit().putString("unread-$id", reply).apply()
                     alert(context, "${prefs.getString(id, "Muse")} sudah membalas.", id)
@@ -182,6 +205,12 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, resum
         val chat = chats[current]
         if (chat == null) LaunchedEffect(current) { open(current) }
         else key(current) {
+            LaunchedEffect(visit, chat.session.loading) {
+                val request = visit ?: return@LaunchedEffect
+                if (request.account != current || chat.session.loading) return@LaunchedEffect
+                visit = null
+                chat.session.openNetworkActivity(request)
+            }
             val unread = prefs.getString("unread-$current", null)
             val hasReply = unread != null && chat.session.messages.any { it.id == unread }
             LaunchedEffect(resumed, unread, hasReply) {
@@ -294,7 +323,7 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Account
                     if (accounts.size > 1) Icon(Icons.Default.ArrowDropDown, "Ganti akun chat")
                 }
                 Text(when {
-                    session.openingActivity -> "Membuka aktivitas jaringan…"
+                    session.openingActivity -> "Membuka Muse Network…"
                     session.switching -> "Membuka obrolan…"
                     session.sending -> "Memproses…"
                     session.loading -> "Menghubungkan…"
@@ -333,9 +362,9 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Account
                             }, enabled = session.ready)
                         }
                     }
-                    DropdownMenuItem({ Text("Aktivitas jaringan Muse") }, {
+                    DropdownMenuItem({ Text("Muse Network") }, {
                         menu = false
-                        scope.launch { session.openNetworkActivity() }
+                        context.peerMenu = PeerMenu(id)
                     }, enabled = !busy && !session.loading && !session.needsLogin && !session.openingActivity)
                     DropdownMenuItem({ Text("Muat ulang") }, { menu = false; session.page.reload() })
                 }

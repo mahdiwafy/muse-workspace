@@ -169,6 +169,9 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
         Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(!transcript, { transcript = false }, { Text("Anggota") })
             FilterChip(transcript, { transcript = true }, { Text("Percakapan") })
+            TextButton({
+                (context as MainActivity).peerMenu = PeerMenu(members.first().id, members.map { it.id }, draft)
+            }, enabled = members.isNotEmpty() && !running) { Text("Muse Network") }
         }
         if (members.size != group.members.size) Text("Ada anggota yang belum masuk.", Modifier.padding(12.dp))
         Text(when (mode) {
