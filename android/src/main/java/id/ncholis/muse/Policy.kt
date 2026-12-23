@@ -14,6 +14,3 @@ fun allowed(url: String?, scripts: Boolean = false): Boolean {
 }
 
 fun remaining(used: Int) = if (used in 0..100) "Sisa ${100 - used}%" else "Kuota belum terbaca"
-
-internal fun quotaPart(remaining: Int, index: Int) =
-    ((remaining.coerceIn(0, 100) - index * 10) / 10f).coerceIn(0f, 1f)

@@ -1,6 +1,7 @@
 // --- Chat ---
 
 let shown = '';
+let shownIds = new Set();
 let pollTimer;
 let pollRun = 0;
 
@@ -52,24 +53,34 @@ function emptyChat() {
     ['Cari ide', 'Bantu saya mencari ide untuk '],
     ['Susun rencana', 'Susun rencana langkah demi langkah untuk '],
   ];
-  return h('div', { className: 'empty-chat' },
-    h('h3', { textContent: 'Mulai obrolan' }),
+  const a = account();
+  return h('div', { className: 'empty-chat' }, a ? face(a, fuel(a.quota)) : null,
+    h('h3', { textContent: a ? `Mau mulai apa dengan ${a.alias}?` : 'Mulai obrolan' }),
     h('div', { className: 'row' }, ...starters.map(([textContent, text]) =>
       h('button', { type: 'button', textContent, onclick: () => insert($('text'), text) }))));
 }
 
 function renderChat(chat) {
-  $('chat-status').textContent = chat.working ? 'Muse sedang bekerja…' : '';
+  const status = $('chat-status');
+  if (!chat.working) status.replaceChildren();
+  else if (status.dataset.account !== current || !status.hasChildNodes()) {
+    const id = current;
+    status.dataset.account = id;
+    status.replaceChildren(dots(), 'Muse sedang bekerja ', h('button', { type: 'button', textContent: 'Hentikan', onclick: guard(() => stopReply(id)) }));
+  }
   if (chat.pending_approval) setNotice('Muse menunggu persetujuan Anda.', 'Buka di laptop', () => login(current));
   else setNotice(null);
   const key = JSON.stringify(chat.messages);
   if (key === shown) return;
   const box = $('messages');
   const atEnd = !shown || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  const fresh = (m) => shown && !shownIds.has(m.id);
+  const nodes = (chat.messages.length
+    ? chat.messages.map((m) => h('div', { className: `msg ${m.role === 'user' ? 'user' : ''}${fresh(m) ? ' new' : ''}`, textContent: m.text }))
+    : [emptyChat()]);
+  shownIds = new Set(chat.messages.map((m) => m.id));
   shown = key;
-  box.replaceChildren(...(chat.messages.length
-    ? chat.messages.map((m) => h('div', { className: `msg ${m.role === 'user' ? 'user' : ''}`, textContent: m.text }))
-    : [emptyChat()]));
+  box.replaceChildren(...nodes);
   if (atEnd) box.scrollTop = box.scrollHeight;
 }
 

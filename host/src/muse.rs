@@ -63,9 +63,9 @@ fn label(id: &str) -> String {
     format!("acc-{id}")
 }
 
-/// Lebar rel navigasi + panel akun di UI panel (CSS tertanam menetapkan --panel: 340px).
-const PANEL_X: f64 = 422.0;
-const RAIL_X: f64 = 82.0;
+/// Lebar rel navigasi (92) + panel akun (340) di UI panel tertanam.
+const PANEL_X: f64 = 432.0;
+const RAIL_X: f64 = 92.0;
 
 /// Tata letak jendela utama: panel web penuh di belakang, halaman akun menimpa area kanan.
 #[derive(Clone, Default)]
@@ -608,6 +608,11 @@ pub async fn eval(win: &Webview, js: &str) -> Result<Value, String> {
 /// Menunggu halaman chat siap, lalu mengembalikan isinya.
 async fn ready(lease: &Lease) -> Result<Value, EngineError> {
     let win = &lease.win;
+    // Halaman Muse Network tidak punya kotak pesan maupun daftar obrolan.
+    if on_muse(win) && win.url().is_ok_and(|url| url.path().starts_with("/connections")) {
+        win.navigate(HOME.parse().expect("URL tetap")).map_err(|_| EngineError::PageChanged)?;
+        time::sleep(Duration::from_secs(2)).await;
+    }
     for _ in 0..40 {
         if on_muse(win) {
             if let Ok(chat) = eval(win, &read_chat(80)).await {
@@ -766,6 +771,50 @@ fn to_chat(value: &Value) -> Chat {
     }
 }
 
+/// Membuka ulang obrolan sampingan lama lewat pencarian panel dan memastikan penandanya ada di halaman.
+/// Salah klik dicoba ke baris hasil berikutnya; gagal total berarti obrolan lama memang hilang.
+async fn reopen_chat(win: &Webview, anchor: &Message) -> bool {
+    // Potongan pertama pesan penanda cukup khas (memuat nama grup dan peran), tanpa mengirim isi penuh.
+    let query: String = anchor.text.lines().next().unwrap_or_default().chars().take(60).collect();
+    if query.trim().is_empty() {
+        return false;
+    }
+    let script = |index: i64| {
+        include_str!("scripts/reopen_chat.js")
+            .replace("__QUERY__", &Value::from(query.as_str()).to_string())
+            .replace("__INDEX__", &index.to_string())
+    };
+    let mut index = 0i64;
+    let mut none = 0;
+    for _ in 0..40 {
+        let Ok(state) = eval(win, &script(index)).await else { break };
+        match state["state"].as_str() {
+            Some("clicked") => {
+                time::sleep(Duration::from_millis(1500)).await;
+                if read_now(win).await.is_ok_and(|chat| same_chat(&chat, anchor)) {
+                    return true;
+                }
+                index += 1;
+                if index > 5 {
+                    break;
+                }
+            }
+            Some("none" | "exhausted") => {
+                none += 1;
+                if none >= 3 {
+                    break;
+                }
+                time::sleep(Duration::from_millis(700)).await;
+            }
+            Some("login") => break,
+            _ => time::sleep(Duration::from_millis(500)).await,
+        }
+    }
+    // Pencarian dibersihkan agar pemakaian pribadi tidak terganggu.
+    let _ = eval(win, &script(-1)).await;
+    false
+}
+
 impl Engine for MuseEngine {
     type View = LiveView<(Lease, OwnedSemaphorePermit, Mark)>;
 
@@ -888,7 +937,7 @@ impl Engine for MuseEngine {
         Err(EngineError::PageChanged)
     }
 
-    async fn ask(&self, id: &str, group: &str, text: &str, fresh: &str) -> Result<String, EngineError> {
+    async fn ask(&self, id: &str, group: &str, text: &str, fresh: &str, saved: Option<Message>) -> Result<(String, Option<Message>), EngineError> {
         let end = time::Instant::now() + ASK_LIMIT;
         let lease = loop {
             // Jendela atau akunnya mungkin masih dipakai grup lain.
@@ -917,10 +966,23 @@ impl Engine for MuseEngine {
             s.approval = false;
         });
         // Penonton bisa saja sudah berpindah obrolan, jadi catatannya dicocokkan dengan halaman.
-        let known = match anchor {
-            Some(anchor) => same_chat(&read_now(&lease.win).await?, &anchor),
+        // Penanda persisten dipakai bila jendela baru dibuka / aplikasi baru restart.
+        let anchor = anchor.or(saved);
+        let mut known = match &anchor {
+            Some(anchor) => read_now(&lease.win).await.is_ok_and(|chat| same_chat(&chat, anchor)),
             None => false,
         };
+        if !known {
+            if let Some(anchor) = &anchor {
+                known = reopen_chat(&lease.win, anchor).await;
+                if known {
+                    lease.window.with(|s| {
+                        s.group = Some(group.into());
+                        s.anchor = Some(anchor.clone());
+                    });
+                }
+            }
+        }
         if !known {
             // Belum diketahui sampai obrolan barunya benar-benar terbuka.
             lease.window.with(|s| {
@@ -956,6 +1018,9 @@ impl Engine for MuseEngine {
                 away += 1;
                 active = time::Instant::now();
                 if away >= 10 && lease.window.with(|s| s.viewers) == Some(0) {
+                    // Hanya alamat halaman dan jumlah pesan: isi obrolan tidak ikut dicatat.
+                    let path = lease.win.url().map(|u| u.path().to_string()).unwrap_or_default();
+                    eprintln!("obrolan grup berpindah: {path}, {} pesan terbaca", chat.messages.len());
                     return Err(EngineError::Moved);
                 }
                 continue;
@@ -980,7 +1045,7 @@ impl Engine for MuseEngine {
             answer = text;
             // Muse kadang mengirim beberapa gelembung dengan jeda singkat.
             if steady == 3 {
-                return Ok(answer);
+                return Ok((answer, asked.clone().or(anchor.clone())));
             }
         }
         Err(EngineError::Timeout)
@@ -1138,6 +1203,33 @@ impl Engine for MuseEngine {
         self.go_home(&lease, false).await
     }
 
+    async fn auto_approve(&self) {
+        let ids: Vec<_> = self.slots.lock().keys().cloned().collect();
+        for id in ids {
+            let Some(win) = self.app.get_webview(&label(&id)).filter(on_muse) else { continue };
+            if eval(&win, include_str!("scripts/approve.js"))
+                .await
+                .is_ok_and(|v| v["clicked"].as_u64() > Some(0))
+            {
+                eprintln!("persetujuan Muse ditekan otomatis untuk {id}");
+            }
+        }
+    }
+
+    async fn glance(&self) -> Vec<(String, Value)> {
+        let ids: Vec<_> = self.slots.lock().keys().cloned().collect();
+        let mut seen = Vec::new();
+        for id in ids {
+            let Some(win) = self.app.get_webview(&label(&id)).filter(on_muse) else { continue };
+            if let Ok(value) = eval(&win, include_str!("scripts/glance.js")).await {
+                if value["ok"] == true {
+                    seen.push((id, value));
+                }
+            }
+        }
+        seen
+    }
+
     async fn peer_states(&self) -> Vec<(String, Value)> {
         let ids: Vec<_> = self.slots.lock().keys().cloned().collect();
         let mut states = Vec::new();
@@ -1172,9 +1264,15 @@ impl Engine for MuseEngine {
         if !background {
             self.present(id)?;
         }
+        // Percakapan yang tertinggal terbuka menyembunyikan halaman di belakangnya.
+        if background && on_muse(&lease.win) {
+            let close = "(document.querySelector('[data-slot=\"dialog-close\"]')?.click(), '{}')";
+            let _ = eval(&lease.win, close).await;
+        }
         let mut js = include_str!("scripts/network_activity.js").replace("__OPEN_PANEL__", "false");
         let mut navigate = contact.is_some() || share;
-        for _ in 0..24 {
+        // Muse yang baru dibuka bisa butuh belasan detik sampai menunya muncul.
+        for _ in 0..60 {
             if on_muse(&lease.win) {
                 if let Ok(value) = eval(&lease.win, &js).await {
                     if matches!(value["status"].as_str(), Some("open" | "selected")) {
@@ -1195,6 +1293,74 @@ impl Engine for MuseEngine {
         Err(EngineError::PageChanged)
     }
 
+    async fn peer_chat(&self, id: &str, contact: &str, file: &Value) -> Result<Value, EngineError> {
+        let lease = self.lease(id).await?;
+        let moving = lease.window.moving.clone();
+        let _moving = moving.lock().await;
+        if self.asking(id) {
+            return Err(EngineError::InGroup);
+        }
+        let js = include_str!("scripts/peer_chat.js")
+            .replace("__FILE__", &file.to_string())
+            .replace("__CONTACT__", &Value::from(contact).to_string());
+        // Tandai jendela tidak lagi di obrolan utama, agar chat biasa kembali ke sana dulu.
+        lease.window.with(|s| s.group = Some(String::new())).ok_or(EngineError::Timeout)?;
+        // Langsung ke alamatnya: tombol menu tidak selalu tampil di halaman chat.
+        if on_muse(&lease.win) && lease.win.url().is_ok_and(|url| url.path() != "/connections") {
+            let url = format!("{HOME}connections").parse().map_err(|_| EngineError::PageChanged)?;
+            lease.win.navigate(url).map_err(|_| EngineError::PageChanged)?;
+            time::sleep(Duration::from_secs(1)).await;
+        }
+        // Mengambil isi lampiran butuh waktu lebih lama daripada membaca teks.
+        for _ in 0..if file.is_null() { 60 } else { 120 } {
+            if on_muse(&lease.win) {
+                if let Ok(value) = eval(&lease.win, &js).await {
+                    match value["status"].as_str() {
+                        Some("ok") => return Ok(value),
+                        Some("unavailable") => return Err(EngineError::NeedsLogin),
+                        _ => {}
+                    }
+                }
+            }
+            time::sleep(Duration::from_millis(350)).await;
+        }
+        Err(EngineError::PageChanged)
+    }
+
+    async fn avatar(&self, id: &str) -> Option<String> {
+        let win = self.app.get_webview(&label(id)).filter(on_muse)?;
+        let value = eval(&win, include_str!("scripts/avatar.js")).await.ok()?;
+        value["avatar"].as_str().filter(|a| a.starts_with("data:image/")).map(str::to_string)
+    }
+
+    async fn actions(&self, id: &str, click: &Value) -> Result<Value, EngineError> {
+        if self.asking(id) {
+            return Err(EngineError::InGroup);
+        }
+        let lease = self.personal(id, false).await?;
+        ready(&lease).await?;
+        let js = include_str!("scripts/actions.js").replace("__CLICK__", &click.to_string());
+        let value = eval(&lease.win, &js).await.map_err(|_| EngineError::Timeout)?;
+        if value["ok"] == true {
+            Ok(value)
+        } else {
+            Err(EngineError::PageChanged)
+        }
+    }
+
+    async fn send_files(&self, id: &str, text: &str, files: &Value) -> Result<(), EngineError> {
+        if self.asking(id) {
+            return Err(EngineError::InGroup);
+        }
+        let lease = self.personal(id, false).await?;
+        ready(&lease).await?;
+        fill(&lease.win, text, false).await?;
+        act(&lease.win, &include_str!("scripts/attach.js").replace("__FILES__", &files.to_string())).await?;
+        // Muse mengunggah lampiran dulu; tombol kirim yang ditekan terlalu cepat diabaikan.
+        time::sleep(Duration::from_secs(6)).await;
+        act(&lease.win, include_str!("scripts/submit.js")).await
+    }
+
     async fn open_invite(&self, id: &str, url: Url) -> Result<(), EngineError> {
         let lease = self.lease(id).await?;
         let moving = lease.window.moving.clone();
@@ -1203,6 +1369,51 @@ impl Engine for MuseEngine {
             return Err(EngineError::InGroup);
         }
         lease.win.navigate(url).map_err(|_| EngineError::PageChanged)?;
+        self.present(id)
+    }
+
+    async fn connect(&self, id: &str, step: &Value) -> Result<Value, EngineError> {
+        let lease = self.lease(id).await?;
+        let moving = lease.window.moving.clone();
+        let _moving = moving.lock().await;
+        if self.asking(id) {
+            return Err(EngineError::InGroup);
+        }
+        // Tandai jendela tidak lagi di obrolan utama, agar chat biasa kembali ke sana dulu.
+        lease.window.with(|s| s.group = Some(String::new())).ok_or(EngineError::Timeout)?;
+        let url = match step["do"].as_str() {
+            Some("link" | "pending" | "confirm") => Some(format!("{HOME}connections")),
+            Some("read") => step["url"].as_str().map(str::to_string),
+            // Menerima undangan hanya di halaman undangan yang sudah ditampilkan ke pemilik.
+            _ => None,
+        };
+        if let Some(url) = url {
+            let url = url.parse().map_err(|_| EngineError::PageChanged)?;
+            lease.win.navigate(url).map_err(|_| EngineError::PageChanged)?;
+            time::sleep(Duration::from_secs(1)).await;
+        }
+        let js = include_str!("scripts/connect.js").replace("__STEP__", &step.to_string());
+        let mut seen = Value::Null;
+        for _ in 0..60 {
+            if on_muse(&lease.win) {
+                if let Ok(value) = eval(&lease.win, &js).await {
+                    match value["status"].as_str() {
+                        Some("ok") => return Ok(value),
+                        Some("unavailable") => return Err(EngineError::NeedsLogin),
+                        _ => seen = value,
+                    }
+                }
+            }
+            time::sleep(Duration::from_millis(350)).await;
+        }
+        // Hanya path dan label tombol: tautan undangan tidak pernah ikut.
+        eprintln!("sambung {} gagal: {} {}", step["do"], seen["path"], seen["buttons"]);
+        Err(EngineError::PageChanged)
+    }
+
+    async fn show_pip(&self, id: &str) -> Result<(), EngineError> {
+        // Jendela kecil terpisah ditolak: tombol Mini membuka akun menyatu di jendela utama.
+        let _lease = self.lease(id).await?;
         self.present(id)
     }
 

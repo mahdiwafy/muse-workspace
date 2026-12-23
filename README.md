@@ -1,20 +1,20 @@
 <p align="center"><img src=".github/assets/logo.svg" width="68" alt=""></p>
 <h1 align="center">Muse Workspace</h1>
-<p align="center">Pindah akun tanpa login ulang. Pantau kuota dan bagi tugas dalam satu tim.</p>
+<p align="center">Pindah akun tanpa login ulang. Pantau semua Muse di satu papan dan bagi tugas dalam satu tim.</p>
 
 <p align="center">
-  <a href="https://github.com/ncholis/muse-workspace/releases/download/v0.6.0/muse-workspace_0.6.0_x64-setup.exe"><img src="https://img.shields.io/badge/Windows-0.6.0%20%C2%B7%20EXE-2563EB?style=for-the-badge" alt="Unduh Windows 0.6.0 EXE"></a>
-  <a href="https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta09/MuseWorkspace-beta.apk"><img src="https://img.shields.io/badge/Android-Beta%2009%20%C2%B7%20APK-087F5B?style=for-the-badge" alt="Unduh Android Beta 09 APK"></a>
+  <a href="https://github.com/ncholis/muse-workspace/releases/download/v0.7.0/muse-workspace_0.7.0_x64-setup.exe"><img src="https://img.shields.io/badge/Windows-0.7.0%20%C2%B7%20EXE-2563EB?style=for-the-badge" alt="Unduh Windows 0.7.0 EXE"></a>
+  <a href="https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta11/MuseWorkspace-beta.apk"><img src="https://img.shields.io/badge/Android-Beta%2011%20%C2%B7%20APK-087F5B?style=for-the-badge" alt="Unduh Android Beta 11 APK"></a>
 </p>
 <p align="center"><strong>Indonesia</strong> · <a href="./README.en.md">English</a></p>
 
 <p align="center">
-  <a href=".github/assets/muse-workspace.png"><img src=".github/assets/muse-workspace.png" width="100%" alt="Mode teks di laptop dan daftar akun di HP yang diurutkan berdasarkan sisa kuota"></a>
+  <a href=".github/assets/muse-workspace.png"><img src=".github/assets/muse-workspace.png" width="100%" alt="Papan enam akun Muse di laptop dengan sisa kuota, balasan terakhir, dan tombol persetujuan, serta daftar akun di browser HP"></a>
   <br>
-  <sub>Tema terang di laptop dan tema gelap di HP. Semua akun dan percakapan dalam gambar adalah contoh.</sub>
+  <sub>Tema terang di laptop dan tema Nila di browser HP. Semua akun dan percakapan adalah contoh.</sub>
 </p>
 
-<p align="center"><a href="#perbandingan-fitur">Perbandingan fitur</a> &nbsp; · &nbsp; <a href="#smart-group">Smart Group</a> &nbsp; · &nbsp; <a href="#instalasi-windows">Instalasi Windows</a> &nbsp; · &nbsp; <a href="#android-mandiri">Android mandiri</a> &nbsp; · &nbsp; <a href="#akses-dari-hp">Akses dari HP</a> &nbsp; · &nbsp; <a href="#backup-dan-privasi">Backup dan privasi</a> &nbsp; · &nbsp; <a href="#solusi-cepat">Solusi cepat</a></p>
+<p align="center"><a href="#yang-baru-di-070">Yang baru</a> &nbsp; · &nbsp; <a href="#perbandingan-fitur">Perbandingan fitur</a> &nbsp; · &nbsp; <a href="#smart-group">Smart Group</a> &nbsp; · &nbsp; <a href="#instalasi-windows">Instalasi Windows</a> &nbsp; · &nbsp; <a href="#android-mandiri">Android mandiri</a> &nbsp; · &nbsp; <a href="#akses-dari-hp">Akses dari HP</a> &nbsp; · &nbsp; <a href="#backup-dan-privasi">Backup dan privasi</a> &nbsp; · &nbsp; <a href="#solusi-cepat">Solusi cepat</a></p>
 
 ## Mulai di perangkatmu
 
@@ -22,8 +22,8 @@ Pilih **Windows** untuk memakai beberapa AI dalam satu grup atau mengatur VPN pe
 
 | Unduhan | Versi | Persyaratan |
 | --- | --- | --- |
-| [Installer Windows (.exe)](https://github.com/ncholis/muse-workspace/releases/download/v0.6.0/muse-workspace_0.6.0_x64-setup.exe) | [0.6.0](https://github.com/ncholis/muse-workspace/releases/tag/v0.6.0) | Windows 10 atau 11 x64, WebView2 |
-| [Aplikasi Android (.apk)](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta09/MuseWorkspace-beta.apk) | [0.1.0-beta09](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta09) | Android 9 ke atas, Android System WebView |
+| [Installer Windows (.exe)](https://github.com/ncholis/muse-workspace/releases/download/v0.7.0/muse-workspace_0.7.0_x64-setup.exe) | [0.7.0](https://github.com/ncholis/muse-workspace/releases/tag/v0.7.0) | Windows 10 atau 11 x64, WebView2 |
+| [Aplikasi Android (.apk)](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta11/MuseWorkspace-beta.apk) | [0.1.0-beta11](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta11) | Android 9 ke atas, Android System WebView |
 
 **Ingin memakai sesi laptop di HP?** Gunakan [browser HP lewat Tailscale](#akses-dari-hp) dan biarkan laptop menyala. APK menyimpan sesi sendiri. Akun, prompt, dan skill tidak otomatis tersinkron antarperangkat.
 
@@ -31,10 +31,42 @@ Pilih **Windows** untuk memakai beberapa AI dalam satu grup atau mengatur VPN pe
 2. Masuk ke [akun pertama](#akun-pertama) dan perbarui kuota.
 3. Buka chat atau tambahkan akun kedua untuk mencoba [Smart Group](#smart-group).
 
-## Perbandingan fitur
+## Yang baru di 0.7.0
 
-> [!NOTE]
-> Tabel ini mengikuti kode di `main`. Rilis Windows 0.6.0 dan Android beta09 belum menyertakan peta Smart Group terbaru.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src=".github/assets/chat-tim.png" alt="Kartu akun dengan tombol Izinkan dan Tolak di samping chat tim">
+      <h3>Papan akun dan chat tim</h3>
+      <p>Setiap Muse punya kartu berwarna. Cincin di avatar menunjukkan sisa kuota, balasan terakhir langsung terbaca, dan izin bisa dijawab dari kartunya. Di layar lebar, chat tim tampil di sampingnya.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src=".github/assets/tema.png" alt="Daftar akun dalam tema Terang, Gelap, Nila, dan Meja">
+      <h3>Empat tema</h3>
+      <p>Terang, Gelap, Nila, dan Meja tersedia di Windows dan Android. Perpindahan menu, kartu, dan pesan bergerak halus. Di Windows, animasi bisa dimatikan di Pengaturan.</p>
+    </td>
+  </tr>
+</table>
+
+- **Chat antar-Muse.** Tulis sekali di [Smart Group](#smart-group), lalu Muse ketua meneruskan pesan ke kontak yang dipilih. Grup bisa berisi 2–50 anggota.
+- **Hubungkan sekali tekan.** Anggota tersambung ke ketua tanpa membuka jendela Muse satu per satu.
+- **Persetujuan otomatis.** Tersedia di Pengaturan dan mati sejak awal.
+- **Jendela kecil.** Pantau satu akun sambil membuka aplikasi lain. Di Windows, Anda juga bisa mengetik di sana.
+- **Impor `.txt`.** Skills dan Prompt cepat menerima `.md` maupun `.txt`.
+- **Chat Android lebih stabil.** Aplikasi tidak lagi berhenti saat chat dibuka kembali.
+
+### Riwayat rilis
+
+| Rilis | Tanggal | Sorotan |
+| --- | --- | --- |
+| [Windows 0.7.0](https://github.com/ncholis/muse-workspace/releases/tag/v0.7.0) | 23 Des 2026 | Tampilan baru, persetujuan di kartu akun, chat antar-Muse, jendela kecil |
+| [Android 0.1.0-beta11](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta11) | 23 Des 2026 | Nama kontak di chat grup tidak lagi terpotong |
+| [Android 0.1.0-beta10](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta10) | 23 Des 2026 | Tampilan yang sama, **Hubungkan**, perbaikan chat yang berhenti |
+| Windows 0.6.0 · Android beta09 | 21 Des 2026 | Lencana balasan baru, notifikasi yang membuka akun terkait, dan status persetujuan |
+
+Daftar lengkap ada di [CHANGELOG.md](CHANGELOG.md).
+
+## Perbandingan fitur
 
 ### Akun dan percakapan
 
@@ -43,33 +75,43 @@ Pilih **Windows** untuk memakai beberapa AI dalam satu grup atau mengatur VPN pe
 | Beberapa akun dengan sesi terpisah | Ya | Perlu WebView yang mendukung beberapa profil |
 | Cari akun, filter, tag, dan sematan | Ya | Pencarian dan filter muncul saat ada beberapa akun |
 | Sisa kuota dan pemilihan akun terbaik | Ya | Ya |
+| Balasan terakhir dan status menulis di daftar akun | Ya | Ya |
+| Tombol persetujuan Muse di daftar akun | Ya | Ya |
+| Jendela kecil untuk satu akun | Selalu di atas, bisa mengetik | Hanya untuk melihat |
+| Hentikan balasan yang sedang ditulis | Ya | Ya |
 | Berpindah akun saat chat | Pilih akun di panel kiri | Ketuk nama akun di atas chat |
 | Mode teks dan halaman asli Muse | Ya | Ya |
 | Lanjut di akun lain dengan konteks | Ya | Ya, tinjau draf sebelum mengirim |
 | Foto dan dokumen | Lewat halaman Muse di laptop | Ketuk **+** di kolom pesan, lalu periksa di halaman Muse |
 | Ekspor teks ke Markdown | Chat dan grup | Hingga 80 pesan chat yang dimuat atau hasil grup selama ruang terbuka |
 
-### Grup, skill, dan tugas
+<details>
+<summary><strong>Grup, skill, dan tugas</strong></summary>
 
 | Fitur | Windows | APK Android |
 | --- | --- | --- |
-| [Smart Group](#smart-group) · ketua dan peran | 2–6 anggota, bisa dicampur dengan AI lain | 2–3 akun Muse |
-| Serentak, Tinjau, dan Estafet | Ya | Ya |
-| Team Leader | Ketua membagi tugas dan menyusun hasil akhir | Sama dengan Windows |
-| Muse Network | Pilih akun dan kontak di laptop, tinjau draf di Muse | Pilih akun dan kontak di HP, tinjau draf di Muse |
-| Hybrid | Kutipan manual untuk seluruh grup, termasuk AI lain | Kutipan manual untuk seluruh anggota Muse |
-| Progres dan hasil akhir | Status anggota, percakapan, dan tombol hasil akhir | Kartu anggota, percakapan, dan tombol hasil akhir |
-| Tampilan anggota grup | Kisi dengan hingga dua halaman Muse aktif | Kartu vertikal dengan halaman Muse per anggota |
-| Diskusi lanjutan otomatis | Satu hingga tiga putaran | Belum ada |
-| Claude Code, Codex, dan API kompatibel OpenAI di grup | Ya | Belum ada |
-| Prompt cepat dan impor `SKILL.md` | Ya | Ya |
-| Impor `.md` ke Prompt cepat | Ya, maksimal 256 KB | Ya, maksimal 256 KB |
+| [Smart Group](#smart-group) · obrolan antar-Muse | Di laptop. Ketua ditambah kontak Muse Network | Ketua ditambah kontak Muse Network |
+| Jumlah anggota grup | 2–50 | 2–50 |
+| Hubungkan anggota dengan ketua sekali tekan | Ya | Ya |
+| Gelembung chat dengan nama dan jam | Ya | Ya |
+| Gambar dan berkas di chat grup | Maksimal 4 berkas, total 15 MB | Maksimal 4 berkas, total 15 MB |
+| Persetujuan otomatis | Opsional, mati sejak awal | Opsional, mati sejak awal |
+| Chat grup di samping papan akun | Di layar lebar | — |
+| Pilih kontak penerima | Ya | Ya |
+| Mode Serentak, Tinjau, Estafet, Team Leader, dan Hybrid | Hanya untuk grup berisi AI lain saja, atau saat dibuka dari HP | — |
+| Diskusi lanjutan otomatis | Hanya pada grup dengan mode | — |
+| Claude Code, Codex, dan API kompatibel OpenAI di grup | Pada grup dengan mode | — |
+| Prompt cepat dan impor skill `.md` atau `.txt` | Ya | Ya |
+| Impor `.md` atau `.txt` ke Prompt cepat | Ya, maksimal 256 KB | Ya, maksimal 256 KB |
 | Pindai folder untuk mengimpor banyak skill | Ya | — Impor satu berkas per kali |
 | Katalog produk Premium | Ya | Ya |
 | Lihat jadwal tugas Muse | Ya | Ya |
 | Notifikasi | Notifikasi Windows | Saat sesi chat atau putaran grup aktif |
 
-### VPN dan penyimpanan
+</details>
+
+<details>
+<summary><strong>VPN dan penyimpanan</strong></summary>
 
 | Fitur | Windows | APK Android |
 | --- | --- | --- |
@@ -79,53 +121,43 @@ Pilih **Windows** untuk memakai beberapa AI dalam satu grup atau mengatur VPN pe
 | Cadangan terenkripsi | Akun, sesi login, skill, dan prompt | Nama akun, tag, sematan, grup, skill, dan prompt |
 | Pemulihan sesi login dari cadangan | Ya | — Masuk kembali setelah pemulihan |
 
+</details>
+
 Format cadangan Windows dan Android berbeda. Lihat [panduan cadangan Windows](#backup-dan-privasi) atau [panduan cadangan Android](#cadangan-dan-ekspor-di-android) sebelum pindah perangkat.
 
 ## Smart Group
 
-### Workspace atau Muse Network?
+Grup bekerja seperti grup WhatsApp untuk Muse. Ketik sekali, pilih kontak, lalu baca balasan sebagai gelembung chat.
 
 ```mermaid
-flowchart TD
-    G["Smart Group"] --> W["Workspace"]
-    G --> N["Muse Network"]
-    W --> M["Pilih mode dan bagi peran"]
-    M --> R["Baca jawaban dan ekspor hasil"]
-    N --> A["Pilih akun Muse"]
-    A --> C{"Kontak terlihat?"}
-    C -->|Belum| I["Cek koneksi atau tinjau undangan di Muse"]
-    I --> C
-    C -->|Ya| D["Pilih kartu, tulis dan salin draf"]
-    D --> S["Tinjau izin dan kirim di Muse"]
-    S -.->|Kutip manual jika perlu| H["Hybrid · bagikan ke seluruh grup"]
-    H --> R
-    classDef tab fill:#163963,color:#ffffff,stroke:#6399d4
-    classDef peer fill:#075c52,color:#ffffff,stroke:#39ad97
-    class W tab
-    class N,A,C,D,S,I peer
+sequenceDiagram
+    actor U as Kamu
+    participant K as Muse ketua
+    participant T as Muse kontak
+    U->>K: Tulis pesan di grup
+    K->>T: Teruskan lewat Muse Network
+    T-->>K: Balas
+    K-->>U: Gelembung chat dari transkrip resmi
 ```
 
-**Cara membaca peta** — Garis menghubungkan akun lokal dengan kontak yang terakhir terbaca di Muse. Nama kontak saja tidak cukup untuk memastikan identitas akun lokal lain. Di Windows, klik **Cek koneksi** di setiap kartu. Di Android, ketuk kartu, pilih **Buka di Muse**, lalu kembali ke grup. Gunakan **Kelola** untuk meninjau undangan atau izin. Peta kosong bisa berarti daftar kontak belum terbaca.
+### Cara pakai
 
-**Coba pertama kali** — Buka **Workspace**, pilih **Serentak**, lalu minta dua ide judul. Baca jawaban di **Percakapan**. Untuk menghubungi satu kontak, buka **Muse Network**. Kedua tab menyimpan draf terpisah. Untuk mengirim draf yang sudah disalin, pilih **Conversation → Ask Muse about this** di Muse. Titik bergerak menggambarkan koneksi dan tidak menandakan pengiriman data.
+1. Buka **Grup → Buat grup**, pilih anggota, dan tentukan ketua.
+2. Buka grupnya. Di Windows, **Atur tim** menunjukkan anggota yang sudah atau belum terhubung dengan ketua. Ketuk **Hubungkan**; persetujuan di anggota dan konfirmasi di ketua ditekan otomatis. Bila nama kontaknya tidak terpasang otomatis, pilih dari daftar. Di Android, ketuk **Hubungkan** di chat grup.
+3. Tulis pesan dan kirim. Kotak pesan menyebut siapa penerimanya.
 
-### Pilih cara kerja
+Yang perlu diketahui:
 
-Buka **Grup → Buat grup** atau atur grup yang sudah ada. Pilih anggota dan ketua, lalu isi peran jika perlu. Misalnya, jadikan satu akun sebagai editor, satu sebagai peneliti, dan satu sebagai penulis. Di Android, ketuk **Jadikan ketua** untuk memindahkan anggota ke urutan pertama. Pilih mode di ruang grup. Di Android, ketuk **Ganti mode**.
-
-| Tujuan | Mode | Cara kerja |
-| --- | --- | --- |
-| Bandingkan ide | **Serentak** | Semua anggota menjawab secara mandiri. |
-| Perbaiki draf | **Estafet** | Setiap anggota melanjutkan jawaban sebelumnya. |
-| Cari pendapat kedua | **Tinjau** | Semua menjawab, lalu anggota pertama meninjau hasilnya. |
-| Bagi pekerjaan | **Team Leader** | Ketua membagi tugas, anggota bekerja serentak, lalu ketua merangkum jika semua tugas berhasil. Jika rencana gagal, tugas tidak diteruskan. |
-| Hubungi kontak | **Muse Network** | Klik kartu kontak, tulis tugas, lalu pilih **Salin draf → Buka di Muse**. Tempel dan periksa draf di Muse. Menambah anggota tidak otomatis membuat koneksi atau menyetujui izin. |
-| Gunakan masukan kontak | **Hybrid** | Tempel kutipan hingga 12.000 karakter untuk seluruh grup. Ketua merangkum jawaban. |
+- Muse tidak menyediakan kolom ketik antar-Muse. Aplikasi menitipkan pesanmu ke Muse ketua, yang meneruskannya. Tiap kiriman memakai kuota akun ketua, dan balasan memakai kuota pemilik kontak.
+- Daftar penerima berasal dari kontak Muse Network milik ketua, bukan dari daftar anggota grup lokal. Nama kontak bisa berbeda dari nama akun di aplikasi.
+- Gelembung **Diteruskan Muse…** berarti pesan sudah diserahkan ke ketua dan belum tampil di transkrip.
+- Kolom chat menampilkan avatar peserta, gambar, dan berkas. Ketuk lampiran untuk mengunduhnya, atau lampirkan hingga 4 berkas (total 15 MB) saat mengirim.
+- Kartu persetujuan dan saran balasan Muse tiap anggota juga tampil di kolom chat. Tombolnya hanya ditekan bila Anda mengetuknya, kecuali persetujuan otomatis dinyalakan.
+- Bila Muse meminta persetujuan berbagi, tinjau lewat kartunya di kolom chat, atau lewat **Buka di Muse** (Windows) atau **Buka Muse** (Android). Persetujuan hanya ditekan otomatis bila Anda menyalakannya di **Pengaturan**.
+- Obrolan Network di Windows hanya tersedia langsung di laptop.
 
 > [!IMPORTANT]
-> Di Windows, kutipan Hybrid masuk ke riwayat grup dan bisa diteruskan ke layanan AI lain. Bagikan hanya informasi yang boleh dibaca seluruh tim.
-
-Pantau status anggota dan buka **Percakapan** untuk membaca urutan kerja. Pilih **Hasil akhir** setelah rangkuman berhasil dibuat. Setiap kiriman memakai kuota layanan terkait. Untuk tiga anggota, **Team Leader** memakai empat kiriman jika semua tahap berhasil. Di Android, ekspor hasil sebelum meninggalkan grup. Cadangan Android menyimpan nama dan anggota grup, sedangkan peran dan mode perlu diatur ulang setelah pemulihan ke perangkat baru.
+> Isi pesan grup dibaca oleh Muse milik orang lain. Kirim hanya yang boleh mereka ketahui.
 
 ## Instalasi Windows
 
@@ -183,7 +215,7 @@ Di browser yang sudah terhubung, buka [localhost:7878](http://localhost:7878). G
 
 ## Android mandiri
 
-[Unduh APK Android 0.1.0-beta09](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta09/MuseWorkspace-beta.apk) · [Catatan rilis dan SHA-256](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta09)
+[Unduh APK Android 0.1.0-beta11](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta11/MuseWorkspace-beta.apk) · [Catatan rilis dan SHA-256](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta11)
 
 Versi beta untuk Android 9 atau lebih baru ini terhubung langsung ke Muse tanpa laptop atau Tailscale. Daftar akun, kuota, dan chat teks menggunakan Kotlin dan Jetpack Compose. Login dan halaman Muse berjalan di Android System WebView. Gunakan versi WebView terbaru. Login penyedia tertentu bisa menolak browser tertanam.
 
@@ -200,10 +232,10 @@ Untuk membuat APK uji dari root repositori di Windows, siapkan JDK 17 atau 21, A
 1. Pasang `android/build/outputs/apk/beta/MuseWorkspace-beta.apk` di HP uji.
 2. Pilih **Tambah**, beri nama lokal, lalu masuk di halaman Muse. Pilih obrolan yang diinginkan.
 3. Ketuk baris akun untuk membuka tampilan asli Muse. Tab **Chat** membuka akun terakhir. Jika ada beberapa akun, ketuk nama di atas chat untuk berpindah tanpa menyalin pesan. Untuk membawa konteks, gunakan **⋮ → Lanjut di akun lain**.
-4. Ketuk deretan kotak di sebelah nama untuk melihat detail kuota. Pilih **⋮ → Perbarui kuota** untuk satu akun atau tekan tombol pembaruan di atas daftar untuk semua akun. Pencarian dan filter muncul jika ada beberapa akun. Penambahan akun kedua memerlukan dukungan profil terpisah di WebView.
+4. Ketuk angka persen di kartu akun untuk melihat detail kuota. Pilih **⋮ → Perbarui kuota** untuk satu akun atau tekan tombol pembaruan di atas daftar untuk semua akun. Pencarian dan filter muncul jika ada beberapa akun. Penambahan akun kedua memerlukan dukungan profil terpisah di WebView.
 5. Pilih **Obrolan baru** dari menu **⋮** untuk memulai percakapan. Untuk mode teks, ketuk **Chat teks** di atas halaman Muse. Untuk kembali, pilih **⋮ → Lihat halaman Muse**. Mode teks membaca hingga 80 pesan terakhir yang dimuat.
 
-**Membaca sisa kuota.** Sepuluh kotak mewakili 100% kuota paket. Angka **0%** berarti kuota habis, **—** berarti data belum tersedia, dan **∞** berarti tanpa batas. Muse memberikan persentase pemakaian. Jumlah token persis tidak ditampilkan. Jika pembaruan gagal, **Kuota terakhir** menandai data lama dan **Akun terbaik** melewati akun itu. Ketuk **Tampilkan semua** untuk menghapus filter dan pencarian.
+**Membaca sisa kuota.** Cincin penuh di avatar berarti 100% kuota paket tersisa. Angka **0%** berarti kuota habis, **—** berarti data belum tersedia, dan **∞** berarti tanpa batas. Muse memberikan persentase pemakaian. Jumlah token persis tidak ditampilkan. Jika pembaruan gagal, **Kuota terakhir** menandai data lama dan **Akun terbaik** melewati akun itu. Ketuk **Tampilkan semua** untuk menghapus filter dan pencarian.
 
 **Menghapus akun dari HP.** Pilih **⋮ → Hapus akun**, periksa grup yang terdampak, lalu pilih **Hapus dari HP**. Tindakan ini menghapus profil lokal, sesi login dan draf akun tersebut. Grup yang tersisa kurang dari dua anggota ikut dihapus. Akun dan percakapan di layanan Muse tetap ada.
 
@@ -223,7 +255,7 @@ Konfigurasi hanya dipakai di memori dan tidak disertakan dalam cadangan. Setelah
 
 - **Skills → Premium** menampilkan katalog produk. Ketuk **Lihat & beli** untuk melihat harga dan melanjutkan di Lynk lewat browser. APK menyertakan salinan katalog dan memeriksa pembaruan saat tab dibuka, maksimal sekali tiap enam jam setelah berhasil.
 - Di tab **Skills**, buat instruksi atau pilih **Prompt cepat** untuk menyimpan pesan yang sering dipakai. Ketuk nama untuk mengedit. Koleksi dipakai bersama oleh akun di HP ini.
-- **Impor SKILL.md** membaca satu dokumen UTF-8 hingga 1 MB dengan kolom `name` di antara baris `---`. Periksa instruksi sebelum menyimpan. Berkas lain di folder yang sama tidak ikut dibaca.
+- **Impor .md atau .txt** di tab Skills membaca satu dokumen UTF-8 hingga 1 MB dengan kolom `name` di antara baris `---`. Periksa instruksi sebelum menyimpan. Berkas lain di folder yang sama tidak ikut dibaca.
 - Di mode teks, ketuk pintasan di atas kolom pesan atau ketik `/` diikuti nama. Skill diletakkan sebelum draf dan prompt ditambahkan setelahnya. Periksa teks sebelum menekan **Kirim**.
 - Pilih **⋮ → Lanjut di akun lain** untuk meninjau hingga 12 pesan teks terakhir dengan batas 8.000 karakter. Hapus informasi yang tidak ingin dibawa, pilih akun yang sudah masuk, lalu ketuk **Buka akun**. Pilih obrolan tujuan dan tekan **Sisipkan** untuk menambahkannya ke draf. Lampiran tidak ikut dipindahkan.
 
@@ -239,7 +271,7 @@ Untuk menyalin teks, pilih **⋮ → Ekspor** di chat atau **Ekspor** di ruang g
 
 ### Grup, tugas dan notifikasi Android
 
-- **[Smart Group](#smart-group)** memakai dua atau tiga akun Muse yang sudah terhubung. Perbarui kuota di tab Akun sebelum memilih anggota. Setiap kiriman otomatis membuka obrolan sampingan baru. Tetap di ruang grup selama putaran berlangsung. Kartu anggota menampilkan status dan jawaban terakhir. Setelah putaran selesai, ketuk **Buka Muse** di kartu untuk melihat halaman anggota, atau pilih **Percakapan** untuk melihat riwayat gabungan. Hasil lokal hanya tampil selama ruang itu terbuka. Menghentikan putaran tidak menarik pesan yang sudah terkirim.
+- **[Smart Group](#smart-group)** membuka ruang chat Muse Network. Perbarui kuota di tab Akun, buat grup dengan 2–50 akun, lalu jadikan akun yang sudah terhubung sebagai ketua. Balasan diperbarui selama ruang grup terbuka.
 - **Tugas** membaca jadwal yang ada di Muse per akun. Gunakan **Perbarui** untuk membaca ulang atau **Buka Muse** untuk mengelola tugas di halaman akun.
 - Di **Setelan**, aktifkan **Notifikasi** dan izinkan lewat Android. Pemberitahuan tidak memuat isi pesan. Pemberitahuan bergantung pada sesi chat atau putaran grup yang aktif. Aplikasi tidak menjalankan layanan pemantauan setelah proses ditutup.
 

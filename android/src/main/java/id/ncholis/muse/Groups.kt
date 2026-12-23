@@ -1,122 +1,43 @@
 package id.ncholis.muse
 
+import android.content.Context
 import android.content.SharedPreferences
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.text.DateFormat
+import java.time.Instant
+import java.util.Date
 import java.util.UUID
 
-enum class Mode { Serentak, Tinjau, Estafet, TeamLeader, Network, Hybrid;
-    val label get() = when (this) {
-        TeamLeader -> "Team Leader"
-        Network -> "Muse Network"
-        else -> name
-    }
-}
-
-fun groupPrompt(question: String, answers: List<String>, review: Boolean): String {
-    if (answers.isEmpty()) return question
-    val instruction = if (review) "Tinjau jawaban berikut dan susun jawaban akhir."
-        else "Lanjutkan dan perbaiki jawaban sebelumnya."
-    return question + "\n\n" + instruction + "\n\n" + answers.joinToString("\n\n") {
-        it.take(6000).lineSequence().joinToString("\n") { line -> "> $line" }
-    }
-}
-
-internal suspend fun <T> runGroup(mode: Mode, members: List<T>, question: String,
-    networkInput: String = "", name: (T) -> String = { it.toString() }, role: (T) -> String = { "" },
-    turn: suspend (T, String) -> String?): Boolean = coroutineScope {
-    require(members.size in 2..3 && members.distinct().size == members.size)
-    if (mode == Mode.Network) return@coroutineScope false
-    suspend fun send(member: T, prompt: String): String? {
-        ensureActive()
-        val duty = role(member).trim()
-        return turn(member, if (duty.isEmpty()) prompt else "Peranmu di grup ini: $duty.\n\n$prompt")
-    }
-    val first = members.first()
-    if (mode == Mode.TeamLeader) {
-        val team = members.drop(1)
-        val roster = team.joinToString { name(it) + role(it).let { r -> if (r.isBlank()) "" else " ($r)" } }
-        val plan = send(first, "$question\n\nSebagai ketua, buat rencana dan bagi tugas untuk $roster.")
-            ?: return@coroutineScope false
-        val tasks = team.map { member -> async {
-            val task = "Kerjakan bagian ${name(member)} dari rencana ketua berikut."
-            val quoted = plan.take(6000).lineSequence().joinToString("\n") { "> $it" }
-            send(member, "$question\n\n$task\n$quoted")?.let { "${name(member)}: $it" }
-        } }.awaitAll().filterNotNull()
-        return@coroutineScope tasks.size == team.size &&
-            send(first, groupPrompt(question, listOf("Rencana: $plan") + tasks, true)) != null
-    }
-    if (mode == Mode.Estafet) {
-        var prior = emptyList<String>()
-        for (member in members) {
-            ensureActive()
-            val answer = send(member, groupPrompt(question, prior, false)) ?: return@coroutineScope false
-            prior = listOf(answer)
-        }
-        true
-    } else {
-        val prompt = if (mode == Mode.Hybrid) {
-            if (networkInput.isBlank() || networkInput.length > 12000) return@coroutineScope false
-            question + "\n\nMasukan Muse Network (kutipan):\n" +
-                networkInput.lineSequence().joinToString("\n") { "> $it" }
-        } else question
-        val answers = members.map { async { send(it, prompt) } }.awaitAll().filterNotNull()
-        ensureActive()
-        answers.size == members.size && (mode == Mode.Serentak ||
-            send(first, groupPrompt(prompt, answers, true)) != null)
-    }
-}
-
 private data class Group(val id: String, val name: String, val members: List<String>, val roles: Map<String, String> = emptyMap())
-private data class Result(val label: String, val text: String, val ok: Boolean = true, val member: String? = null, val summary: Boolean = false)
-
-private suspend fun ask(session: Session, prompt: String): String? = withTimeoutOrNull(150000) {
-    while (!session.ready && !session.needsLogin && !session.approval) delay(400)
-    if (!session.ready || !session.switchChat(true)) return@withTimeoutOrNull null
-    // Jangan pernah menulis ke obrolan yang dipulihkan Muse.
-    delay(2500)
-    if (!session.ready || session.messages.isNotEmpty() || !session.send(prompt)) return@withTimeoutOrNull null
-    var previous = ""
-    while (!session.needsLogin) {
-        delay(1700)
-        val message = session.messages.lastOrNull()
-        if (session.ready && message != null && !message.user && message.text.isNotBlank()) {
-            if (message.text == previous) return@withTimeoutOrNull previous
-            previous = message.text
-        }
-    }
-    null
-}
-
-private val Mode.description get() = when (this) {
-    Mode.Serentak -> "Bandingkan jawaban mandiri dari setiap akun."
-    Mode.Estafet -> "Teruskan jawaban ke anggota berikutnya untuk diperbaiki."
-    Mode.Tinjau -> "Semua menjawab, lalu ketua meninjau hasilnya."
-    Mode.TeamLeader -> "Ketua membagi tugas dan merangkum pekerjaan anggota."
-    Mode.Network -> "Pilih kontak dan periksa draf di Muse sebelum mengirim."
-    Mode.Hybrid -> "Bagikan kutipan ke seluruh tim untuk dirangkum ketua."
-}
-
-private fun SharedPreferences.groupMode(id: String): Mode {
-    val saved = getString("mode-$id", null)
-    return Mode.entries.find { it.name == saved } ?: Mode.Serentak
-}
-
 @Composable
 fun ColumnScope.Groups(prefs: SharedPreferences, accounts: List<Account>, active: String?, open: (String?) -> Unit) {
     var groups by remember {
@@ -132,42 +53,38 @@ fun ColumnScope.Groups(prefs: SharedPreferences, accounts: List<Account>, active
     val current = groups.find { it.id == active }
     if (current == null) {
         Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Smart Group", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            Text("Smart Group", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
             Button({ edit = Group("group-" + UUID.randomUUID(), "", emptyList()) }) { Text("Buat grup") }
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(18.dp)) {
             if (groups.isEmpty()) item {
                 Text("Siapa yang akan bekerja bersama?", style = MaterialTheme.typography.titleMedium)
-                Text("Pilih 2–3 akun Muse, tentukan ketua, lalu beri setiap anggota peran.",
+                Text("Pilih 2–50 akun Muse, tentukan ketua, lalu beri setiap anggota peran.",
                     Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (accounts.size < 2) item { Text("Masuk ke dua akun dan perbarui kuota di tab Akun.", Modifier.padding(vertical = 12.dp)) }
-            items(groups, key = { it.id }) { g ->
-                val mode = prefs.groupMode(g.id)
-                Card(onClick = { open(g.id) }, modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                    Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(mode.label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary)
-                            TextButton({ edit = g }) { Text("Atur") }
-                        }
-                        Text(g.name, style = MaterialTheme.typography.titleLarge)
-                        Text(mode.description, Modifier.padding(top = 4.dp, bottom = 14.dp),
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        HorizontalDivider()
-                        g.members.forEachIndexed { index, id ->
-                            val a = accounts.find { it.id == id }
-                            Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                if (a != null) AccountAvatar(a)
-                                Column(Modifier.weight(1f)) {
-                                    Text(a?.name ?: "Perlu masuk", style = MaterialTheme.typography.titleSmall)
-                                    g.roles[id]?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                                }
-                                if (index == 0) Text("Ketua", style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary)
+            itemsIndexed(groups, key = { _, it -> it.id }) { index, g ->
+                Surface(onClick = { open(g.id) }, modifier = Modifier.rise(index).fillMaxWidth().padding(bottom = 14.dp), shape = RoundedCornerShape(26.dp)) {
+                    Column {
+                        val room = roomColor(g.members.first())
+                        // Ketua berdiri paling depan dan paling besar.
+                        Row(Modifier.fillMaxWidth().background(room, RoundedCornerShape(26.dp)).padding(18.dp, 16.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((-10).dp)) {
+                            g.members.take(4).forEachIndexed { i, id ->
+                                accounts.find { it.id == id }?.let { AccountAvatar(it, size = if (i == 0) 82.dp else 62.dp, around = room) }
                             }
+                            if (g.members.size > 4) Text("+${g.members.size - 4}", Modifier.padding(start = 20.dp),
+                                style = MaterialTheme.typography.titleMedium)
+                        }
+                        Row(Modifier.padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(g.name, style = MaterialTheme.typography.titleLarge)
+                                val people = g.members.map { id -> accounts.find { it.id == id }?.name ?: "Perlu masuk" }
+                                Text("${people[0]} memimpin ${people.drop(1).take(3).joinToString(", ")}" +
+                                    if (people.size > 4) " dan ${people.size - 4} lagi" else "",
+                                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton({ edit = g }) { Text("Atur") }
                         }
                     }
                 }
@@ -175,7 +92,14 @@ fun ColumnScope.Groups(prefs: SharedPreferences, accounts: List<Account>, active
         }
     } else {
         BackHandler { open(null) }
-        key(current.id) { GroupRoom(current, accounts, prefs) { open(null) } }
+        val leader = current.members.firstNotNullOfOrNull { id -> accounts.find { it.id == id } }
+        key(current.id) {
+            if (leader != null) GroupChat(current, leader, accounts.filter { it.id in current.members }) { open(null) }
+            else {
+                TextButton({ open(null) }) { Text("Semua grup") }
+                Text("Masuk ke akun anggota dan perbarui kuota di tab Akun.", Modifier.padding(18.dp))
+            }
+        }
     }
     edit?.let { g ->
         var name by remember { mutableStateOf(g.name) }
@@ -184,11 +108,11 @@ fun ColumnScope.Groups(prefs: SharedPreferences, accounts: List<Account>, active
         AlertDialog({ edit = null }, title = { Text("Anggota grup") }, text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(name, { name = it.take(60) }, label = { Text("Nama grup") }, singleLine = true)
-                Text("Pilih 2–3 akun yang terhubung.", Modifier.padding(vertical = 8.dp))
+                Text("Pilih 2–50 akun yang terhubung.", Modifier.padding(vertical = 8.dp))
                 accounts.forEach { a ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(a.id in members, { members = if (it) members + a.id else members - a.id },
-                            enabled = a.id in members || members.size < 3)
+                            enabled = a.id in members || members.size < 50)
                         Text(a.name, Modifier.weight(1f))
                         if (a.id == members.firstOrNull()) Text("Ketua")
                         else if (a.id in members) TextButton({ members = listOf(a.id) + (members - a.id) }) {
@@ -207,329 +131,394 @@ fun ColumnScope.Groups(prefs: SharedPreferences, accounts: List<Account>, active
                 .putString("roles-${g.id}", JSONObject(saved.roles).toString()).apply()
             groups = groups.filterNot { it.id == g.id } + saved
             edit = null
-        }, enabled = name.isNotBlank() && members.size in 2..3) { Text("Simpan") } },
+        }, enabled = name.isNotBlank() && members.size in 2..50) { Text("Simpan") } },
             dismissButton = { TextButton({ edit = null }) { Text("Batal") } })
     }
 }
 
+// Muse bisa memakai nama kontak yang berbeda dari alias akun di perangkat.
+internal data class PeerFile(val name: String, val thumb: String)
+internal data class PeerMessage(val from: String, val mine: Boolean, val time: String, val text: String,
+    val files: List<PeerFile> = emptyList(), val id: String = "", val contact: String = "")
+internal data class PeerLog(val messages: List<PeerMessage>, val avatars: Map<String, String>)
+private data class Upload(val name: String, val size: Int, val json: JSONObject)
+/** Tombol yang ditawarkan Muse satu anggota; `title` kosong untuk saran balasan. */
+private data class MuseCard(val account: Account, val title: String, val detail: String, val buttons: List<String>)
+
+private const val uploadLimit = 15 * 1024 * 1024
+
+private fun readUpload(context: Context, uri: Uri): Upload? = runCatching {
+    val resolver = context.contentResolver
+    val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+        if (it.moveToFirst()) it.getString(0) else null
+    }.orEmpty().ifBlank { "berkas" }
+    // Batas dibaca lebih satu byte agar berkas kebesaran ketahuan tanpa memuat seluruhnya.
+    val bytes = resolver.openInputStream(uri)!!.use { input ->
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(32768)
+        while (out.size() <= uploadLimit) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            out.write(buffer, 0, n)
+        }
+        out.toByteArray()
+    }
+    Upload(name, bytes.size, JSONObject().put("name", name).put("type", resolver.getType(uri).orEmpty())
+        .put("data", Base64.encodeToString(bytes, Base64.NO_WRAP)))
+}.getOrNull()
+
+private fun cards(account: Account, found: JSONObject): List<MuseCard> {
+    fun texts(list: JSONArray?) = List(list?.length() ?: 0) { list!!.getString(it) }
+    val approvals = found.optJSONArray("approvals") ?: JSONArray()
+    val replies = texts(found.optJSONArray("replies"))
+    return List(approvals.length()) {
+        val a = approvals.getJSONObject(it)
+        MuseCard(account, a.optString("title"), a.optString("detail"), texts(a.optJSONArray("buttons")))
+    } + if (replies.isEmpty()) emptyList() else listOf(MuseCard(account, "", "", replies))
+}
+
+/** Semua anggota sekaligus: status dan balasan terakhirnya. Ketuk untuk membuka halamannya. */
 @Composable
-private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: SharedPreferences, close: () -> Unit) {
-    val context = LocalContext.current
-    val members = group.members.mapNotNull { id -> accounts.find { it.id == id } }
-    val scope = rememberCoroutineScope()
-    val modeKey = "mode-${group.id}"
-    var mode by remember { mutableStateOf(prefs.groupMode(group.id)) }
-    var networkTab by rememberSaveable(group.id) { mutableStateOf(mode == Mode.Network) }
-    var peerDraft by rememberSaveable(group.id) { mutableStateOf("") }
-    var source by rememberSaveable(group.id) { mutableStateOf<String?>(null) }
-    var contact by rememberSaveable(group.id) { mutableStateOf<String?>(null) }
-    val host = context as MainActivity
-    val recipient = contact?.takeIf { name -> members.any { it.id == source && host.peers[it.id]?.names?.contains(name) == true } }
-    var chooseMode by remember { mutableStateOf(false) }
-    var networkInput by remember { mutableStateOf("") }
-    var draft by rememberSaveable(group.id) { mutableStateOf("") }
-    var job by remember { mutableStateOf<Job?>(null) }
-    val running = job != null
-    val results = remember { mutableStateListOf<Result>() }
-    val export = rememberExport()
-    val sessions = remember { mutableStateMapOf<String, Session>() }
-    val answering = remember { mutableStateMapOf<String, Boolean>() }
-    val seen = remember { mutableStateMapOf<String, Int>() }
-    var detail by remember { mutableStateOf<Result?>(null) }
-    var roundStart by remember { mutableIntStateOf(0) }
-    var selected by remember { mutableStateOf<String?>(null) }
-    var transcript by rememberSaveable(group.id) { mutableStateOf(false) }
-    val opened = selected?.let { sessions[it] }
-    val state = rememberLazyListState()
-    val panels = rememberLazyListState()
-    val approvals = sessions.filter { (id, session) -> answering[id] == true && session.approval }.keys.toSet()
-    LaunchedEffect(approvals) {
-        if (approvals.isNotEmpty()) alert(context, "${group.name} menunggu persetujuan anggota.", group.id)
-    }
-    LaunchedEffect(transcript, results.size) {
-        if (transcript && results.isNotEmpty()) state.scrollToItem(results.lastIndex)
-    }
-    BackHandler(opened != null) { selected = null }
-    Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (opened != null) TextButton({ selected = null }) { Text("Kembali ke grup") }
-        else TextButton(close) { Text("Semua grup") }
-        Text(members.find { it.id == selected }?.name ?: group.name, Modifier.weight(1f),
-            style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (opened == null && results.isNotEmpty() && !running) TextButton({
-            export(results.map { it.label to it.text })
-        }) { Text("Ekspor") }
-    }
-    if (opened == null) {
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(!networkTab, {
-                if (mode == Mode.Network) {
-                    mode = Mode.Serentak
-                    prefs.edit().putString(modeKey, mode.name).apply()
-                }
-                networkTab = false
-            }, { Text("Workspace") })
-            FilterChip(networkTab, { networkTab = true }, { Text("Muse Network") }, enabled = !running)
+private fun MemberList(members: List<Pair<Account, Session>>, open: (String) -> Unit) {
+    val seen = remember { mutableStateMapOf<String, JSONObject>() }
+    LaunchedEffect(members) {
+        while (true) {
+            members.forEach { (account, member) -> member.glance()?.let { seen[account.id] = it } }
+            delay(4000)
         }
-        if (chooseMode) AlertDialog(onDismissRequest = { chooseMode = false },
-            title = { Text("Cara kerja grup") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Mode.entries.filterNot { it == Mode.Network }.forEach { option ->
-                        ListItem(headlineContent = { Text(option.label) }, supportingContent = { Text(option.description) },
-                            leadingContent = { RadioButton(mode == option, onClick = null) },
-                            modifier = Modifier.clickable {
-                                mode = option
-                                networkTab = false
-                                prefs.edit().putString(modeKey, option.name).apply()
-                                chooseMode = false
-                            })
-                    }
-                    Text("Setiap kiriman grup otomatis membuka chat baru dan memakai kuota. Ekspor sebelum keluar agar hasil tersimpan.")
-                }
-            }, confirmButton = { TextButton({ chooseMode = false }) { Text("Tutup") } })
-        val total = members.size + if (mode in listOf(Mode.TeamLeader, Mode.Tinjau, Mode.Hybrid)) 1 else 0
-        if (!networkTab) Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.primaryContainer) {
-            Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(mode.label, style = MaterialTheme.typography.titleSmall)
-                    Text(if (running) "${results.drop(roundStart).count { it.ok && it.member != null }} dari $total selesai"
-                        else mode.description, style = MaterialTheme.typography.bodySmall)
-                }
-                if (!running) TextButton({ chooseMode = true }) { Text("Ganti mode") }
-            }
-        }
-        if (!networkTab) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(!transcript, { transcript = false }, { Text("Anggota") })
-            FilterChip(transcript, { transcript = true }, { Text("Percakapan") })
-            results.lastOrNull()?.takeIf { it.summary && it.ok }?.let { final ->
-                TextButton({ detail = final }) { Text("Hasil akhir") }
-            }
-        }
-        if (members.size != group.members.size) Text("Ada anggota yang belum masuk.", Modifier.padding(12.dp))
-        if (!running && !networkTab) Text("Hingga $total kiriman • Ekspor hasil sebelum keluar",
-            Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    if (opened != null) {
-        if (opened.error.isNotEmpty()) Text(opened.error, Modifier.padding(horizontal = 16.dp),
-            color = MaterialTheme.colorScheme.error)
-    }
-    Box(Modifier.fillMaxWidth().weight(1f)) {
-        sessions.forEach { (id, session) -> key(id) {
-            SessionPage(session, visible = selected == id)
-            LaunchedEffect(session) { session.observe() }
-        } }
-        if (opened == null && networkTab) {
-            GroupConnections(members, host.peers, source, recipient) { account, name ->
-                if (name == null) {
-                    host.peerMenu = PeerMenu(account.id, members.map { it.id }, peerDraft)
-                } else {
-                    source = account.id
-                    contact = name
-                }
-            }
-        }
-        if (opened == null && !networkTab && transcript) LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            items(results.toList()) { result ->
-                Column {
-                    Text(result.label, color = if (result.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
-                    SelectionContainer { Text(result.text) }
-                }
-            }
-        }
-        if (opened == null && !networkTab && !transcript) LazyColumn(Modifier.fillMaxSize(), panels,
-            contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(group.members, key = { it }) { id ->
-                val account = members.find { it.id == id }
-                val lastIndex = results.indexOfLast { it.member == id }
-                val last = results.getOrNull(lastIndex)?.takeIf { lastIndex >= roundStart }
-                val session = sessions[id]
-                val fresh = last?.ok == true && lastIndex != seen[id]
-                val reply = last?.takeIf { it.ok }
-                val card = Modifier.fillMaxWidth().then(if (reply != null) Modifier.clickable {
-                    seen[id] = lastIndex
-                    detail = reply
-                } else Modifier)
-                Card(modifier = card, colors = CardDefaults.cardColors(
-                    containerColor = if (answering[id] == true) MaterialTheme.colorScheme.secondaryContainer
-                    else MaterialTheme.colorScheme.surfaceContainerLow)) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (account != null) AccountAvatar(account)
-                            Text(account?.name ?: prefs.getString(id, "Anggota") ?: "Anggota", Modifier.weight(1f),
-                                style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (session != null && (!running || session.approval)) TextButton({
-                                if (reply != null) seen[id] = lastIndex
-                                selected = id
-                            }) { Text("Buka Muse") }
-                        }
-                        val role = listOfNotNull("Ketua".takeIf { id == group.members.first() },
-                            group.roles[id]?.takeIf { it.isNotBlank() }).joinToString(" · ")
-                        if (role.isNotEmpty()) Text(role, style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary)
-                        HorizontalDivider()
-                        val status = when {
-                            account == null -> "Perlu masuk"
-                            session?.approval == true -> "Perlu persetujuan"
-                            answering[id] == true -> "Sedang menjawab"
-                            running && lastIndex < roundStart -> "Menunggu giliran"
-                            last == null -> "Belum ada jawaban"
-                            !last.ok -> last.text
-                            fresh -> "Balasan baru"
-                            else -> "Jawaban tersedia"
-                        }
-                        Text(status, style = MaterialTheme.typography.bodySmall,
-                            color = when {
-                                session?.approval == true || last?.ok == false && !running -> MaterialTheme.colorScheme.error
-                                fresh -> MaterialTheme.colorScheme.primary
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            })
-                        if (fresh && status != "Balasan baru") Text("Balasan baru", color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.labelSmall)
-                        if (reply != null) SelectionContainer {
-                            Text(reply.text, maxLines = 6, overflow = TextOverflow.Ellipsis)
-                        }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(members, key = { it.first.id }) { (account, _) ->
+            val state = seen[account.id]
+            val waiting = (state?.optJSONArray("approvals")?.length() ?: 0) > 0
+            OutlinedCard(onClick = { open(account.id) }, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    AccountAvatar(account)
+                    Column(Modifier.weight(1f)) {
+                        Text(account.name, style = MaterialTheme.typography.titleSmall)
+                        Text(when {
+                            state == null -> "Memuat…"
+                            waiting -> "Menunggu Anda"
+                            state.optBoolean("working") -> "Sedang menulis"
+                            else -> "Santai"
+                        }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        val last = state?.optString("last").orEmpty()
+                        if (last.isNotEmpty()) Text(last, style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
         }
-    }
-    detail?.let { reply ->
-        AlertDialog(onDismissRequest = { detail = null }, title = { Text(reply.label) },
-            text = { SelectionContainer { Text(reply.text, Modifier.verticalScroll(rememberScrollState())) } },
-            confirmButton = { TextButton({ detail = null }) { Text("Tutup") } })
-    }
-    if (opened != null) return
-    if (networkTab && recipient != null) {
-        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(members.first { it.id == source }.name + " → " + recipient, Modifier.weight(1f),
-                style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            TextButton({ source?.let { host.groupVisit = PeerVisit(it, contact = recipient) } }) { Text("Buka di Muse") }
-        }
-    }
-    if (!running && !networkTab && mode == Mode.Hybrid) {
-        OutlinedTextField(networkInput, { if (it.length <= 12000) networkInput = it },
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp), maxLines = 2,
-            label = { Text("Kutipan Network untuk semua anggota") })
-    }
-    if (running) {
-        LinearProgressIndicator(Modifier.fillMaxWidth())
-        TextButton({ job?.cancel() }) { Text("Hentikan putaran") }
-    } else Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(if (networkTab) peerDraft else draft,
-            { if (networkTab) peerDraft = it else draft = it }, Modifier.weight(1f), maxLines = 4,
-            placeholder = { Text(if (networkTab) "Draf untuk kontak" else "Pesan grup") })
-        val canSend = if (networkTab) recipient != null && peerDraft.isNotBlank()
-            else draft.isNotBlank() && members.size == group.members.size && (mode != Mode.Hybrid || networkInput.isNotBlank())
-        FilledTonalButton(enabled = canSend, onClick = {
-            if (networkTab) {
-                val name = recipient ?: return@FilledTonalButton
-                copyPeerDraft(context, name, peerDraft)
-                return@FilledTonalButton
-            }
-            val question = draft.trim()
-            roundStart = results.size
-            val shared = if (mode == Mode.Hybrid) networkInput.trim() else ""
-            if (shared.isNotEmpty()) networkInput = ""
-            results.add(Result("Anda · ${mode.label}", question + if (shared.isEmpty()) "" else "\n\nMasukan Network:\n$shared"))
-            draft = ""
-            job = scope.launch {
-                try {
-                    suspend fun turn(a: Account, prompt: String): String? {
-                        val session = sessions.getOrPut(a.id) { Session(context, a.id) {} }
-                        answering[a.id] = true
-                        try {
-                            val answer = ask(session, prompt)
-                            val failure = if (session.approval) "Tinjau izin di Muse." else "Jawaban belum terkonfirmasi. Periksa Muse."
-                            val final = a == members.first() && results.drop(roundStart).any { it.member == a.id }
-                            val label = when {
-                                final -> "Hasil akhir"
-                                mode == Mode.TeamLeader && a == members.first() -> "Rencana"
-                                else -> group.roles[a.id].orEmpty()
-                            }
-                            results.add(Result(a.name + if (label.isEmpty()) "" else " · $label",
-                                answer ?: failure, answer != null, a.id, final))
-                            return answer
-                        } finally {
-                            answering.remove(a.id)
-                        }
-                    }
-                    val complete = runGroup(mode, members, question, shared, { it.name }, { group.roles[it.id].orEmpty() }, ::turn)
-                    alert(context, if (complete) "${group.name} selesai menjawab."
-                        else "Sebagian jawaban ${group.name} belum tersedia.", group.id)
-                } catch (e: CancellationException) {
-                    results.add(Result("Dihentikan", "Permintaan yang sudah terkirim dapat tetap berjalan di Muse.", false))
-                    throw e
-                } finally {
-                    job = null
-                }
-            }
-        }) { Text(if (networkTab) "Salin draf" else "Kirim") }
     }
 }
 
-// Nama kontak resmi bisa berbeda dari alias yang disimpan di perangkat.
-@Composable
-private fun GroupConnections(members: List<Account>, peers: Map<String, PeerState>,
-    source: String?, contact: String?, manage: (Account, String?) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        item {
-            Text("Peta koneksi", style = MaterialTheme.typography.titleLarge)
-            Text("Pilih kontak, tulis tugas, lalu salin draf. Kirim lewat Buka di Muse. Animasi hanya menandai koneksi.",
-                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+private fun millis(time: String) = runCatching { Instant.parse(time).toEpochMilli() }.getOrDefault(0L)
+
+/** Urut menurut waktu. Pesan sendiri yang sama ke beberapa kontak tampil sekali saja. */
+internal fun mergePeerLogs(logs: Collection<List<PeerMessage>>): List<PeerMessage> {
+    val all = logs.flatten().sortedBy { millis(it.time) }
+    return all.filterIndexed { i, m ->
+        !m.mine || all.take(i).none {
+            it.mine && it.text == m.text && it.files.map(PeerFile::name) == m.files.map(PeerFile::name) &&
+                millis(m.time) - millis(it.time) < 60000
         }
-        items(members, key = { it.id }) { account ->
-            val peer = peers[account.id]
-            Column {
-                Card(onClick = { manage(account, null) }, colors = CardDefaults.cardColors(containerColor = colors.primaryContainer)) {
-                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        AccountAvatar(account)
-                        Column(Modifier.weight(1f)) {
-                            Text(account.name, style = MaterialTheme.typography.titleMedium)
-                            Text(if (peer?.pending == true) "Aktivitas baru" else peer?.status ?: "Belum diperiksa",
-                                style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun ColumnScope.GroupChat(group: Group, leader: Account, members: List<Account>, close: () -> Unit) {
+    val context = LocalContext.current
+    val host = context as MainActivity
+    val scope = rememberCoroutineScope()
+    val session = remember(leader.id) { Session(context, leader.id) {} }
+    // Anggota lain butuh halaman sendiri agar tombol Muse-nya ikut tampil di kolom grup.
+    // shortcut: hanya 10 halaman hidup agar HP tidak kehabisan memori; anggota ke-11 dan seterusnya tanpa tombol Muse.
+    val others = remember { members.filter { it.id != leader.id }.take(9).map { it to Session(context, it.id) {} } }
+    val faces = remember { mutableStateMapOf<String, String>() }
+    val actions = remember { mutableStateMapOf<String, List<MuseCard>>() }
+    var uploads by remember { mutableStateOf(emptyList<Upload>()) }
+    var saving by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // Membaca transkrip dan mengirim sama-sama memindahkan halaman, jadi bergantian.
+    val page = remember { Mutex() }
+    var names by remember { mutableStateOf(host.peers[leader.id]?.names.orEmpty()) }
+    var skip by remember { mutableStateOf(emptySet<String>()) }
+    val logs = remember { host.peerLogs.getOrPut(group.id) { mutableStateMapOf() } }
+    var pending by remember { mutableStateOf<Pair<String, Long>?>(null) }
+    var sending by remember { mutableStateOf(false) }
+    var linking by remember { mutableStateOf(false) }
+    var linkMenu by remember { mutableStateOf(false) }
+    var confirmName by remember { mutableStateOf<String?>(null) }
+    var problem by remember { mutableStateOf("") }
+    var draft by rememberSaveable(group.id) { mutableStateOf("") }
+    /** Akun yang halaman Muse-nya sedang dibuka; null berarti chat grup. */
+    var shown by remember { mutableStateOf<String?>(null) }
+    val showMuse = shown != null
+    val list = rememberLazyListState()
+    val messages = mergePeerLogs(logs.values)
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { chosen ->
+        scope.launch {
+            val added = withContext(Dispatchers.IO) { chosen.take(5).mapNotNull { readUpload(context, it) } }
+            val all = uploads + added.filter { it.size > 0 }
+            if (all.size > 4 || all.sumOf { it.size } > uploadLimit) problem = "Maksimal 4 berkas, total 15 MB."
+            else uploads = all
+        }
+    }
+    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { target ->
+        val data = saving?.second
+        saving = null
+        if (target != null && data != null) scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(target, "w")!!.use {
+                        it.write(Base64.decode(data.substringAfter(";base64,"), Base64.DEFAULT))
+                    }
+                }.isSuccess
+            }
+            problem = if (ok) "" else "Gagal menyimpan berkas."
+        }
+    }
+    fun download(m: PeerMessage, name: String) {
+        scope.launch {
+            problem = "Menyiapkan $name…"
+            val data = page.withLock { session.peerFile(m, name) }
+            if (data == null) problem = "Berkas belum bisa diambil. Coba lagi."
+            else {
+                problem = ""
+                saving = name to data
+                saver.launch(name)
+            }
+        }
+    }
+    fun press(card: MuseCard, label: String) {
+        val target = if (card.account.id == leader.id) session
+            else others.first { it.first.id == card.account.id }.second
+        actions.remove(card.account.id)
+        scope.launch {
+            val click = JSONObject().put("title", card.title).put("label", label)
+            if (page.withLock { target.actions(click) } == null) problem = "Tombol belum bisa ditekan. Buka Muse untuk memeriksa."
+        }
+    }
+    fun link(waitingFor: String, work: suspend () -> Linked) {
+        linking = true
+        confirmName = null
+        scope.launch {
+            try {
+                problem = "Menghubungkan $waitingFor… sekitar satu menit."
+                val result = page.withLock {
+                    work().also { if (it.done) names = emptyList() }
+                }
+                confirmName = result.pending
+                problem = result.message
+            } finally {
+                linking = false
+            }
+        }
+    }
+    LaunchedEffect(session) { session.observe() }
+    LaunchedEffect(shown) { others.find { it.first.id == shown }?.second?.observe() }
+    LaunchedEffect(session, showMuse) {
+        var turn = 0
+        val everyone = listOf(leader to session) + others
+        while (!showMuse) {
+            page.withLock {
+                val found = if (names.isEmpty()) session.peerNames() else names
+                if (found == null) problem = "Muse Network belum terbaca. Ketuk Buka Muse untuk memeriksa."
+                else {
+                    names = found
+                    for (name in found) {
+                        val log = session.peerChat(name)
+                        if (log == null) problem = "Percakapan belum terbaca. Mencoba lagi…"
+                        else {
+                            logs[name] = log.messages
+                            faces.putAll(log.avatars)
+                            if (!linking && confirmName == null) problem = ""
                         }
-                        Text(if (peer?.names.isNullOrEmpty()) "Cek koneksi" else "Kelola", style = MaterialTheme.typography.labelLarge)
                     }
                 }
-                peer?.names?.forEachIndexed { i, name ->
-                    val selected = source == account.id && name == contact
-                    val transition = rememberInfiniteTransition(label = "Aliran")
-                    val phase by transition.animateFloat(0f, 1f,
-                        infiniteRepeatable(tween(2000, easing = LinearEasing)), label = "Koneksi")
-                    Row(Modifier.height(IntrinsicSize.Min)) {
-                        Canvas(Modifier.width(38.dp).fillMaxHeight()) {
-                            val x = size.width / 2
-                            val y = size.height * .58f
-                            val bend = androidx.compose.ui.geometry.Offset(x, y)
-                            drawLine(colors.primary, androidx.compose.ui.geometry.Offset(x, 0f),
-                                androidx.compose.ui.geometry.Offset(x, if (i == peer.names.lastIndex) y else size.height), 2.dp.toPx())
-                            drawLine(colors.primary, bend, androidx.compose.ui.geometry.Offset(size.width, y), 2.dp.toPx())
-                            val distance = phase * (y + x)
-                            val point = androidx.compose.ui.geometry.Offset(x + (distance - y).coerceAtLeast(0f), minOf(distance, y))
-                            drawCircle(colors.primary, 4.dp.toPx(), point)
-                            drawCircle(colors.surface, 2.dp.toPx(), point)
-                        }
-                        OutlinedCard(onClick = { manage(account, name) },
-                            colors = CardDefaults.outlinedCardColors(containerColor = if (selected) colors.primaryContainer else colors.surface),
-                            modifier = Modifier.padding(top = 10.dp).weight(1f)) {
-                            Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                                Text(name, style = MaterialTheme.typography.titleSmall)
-                                Text(if (selected) "Dipilih" else "Pilih kontak", style = MaterialTheme.typography.labelMedium, color = colors.primary)
+                // Satu anggota per giliran, agar halaman Muse tidak terus berpindah.
+                if (turn++ % 3 == 0) {
+                    val (account, member) = everyone[(turn - 1) / 3 % everyone.size]
+                    val buttons = member.actions()
+                    if (buttons == null) actions.remove(account.id) else actions[account.id] = cards(account, buttons)
+                }
+            }
+            pending?.let { (_, since) ->
+                if (logs.values.flatten().any { it.mine && millis(it.time) > since }) pending = null
+            }
+            delay(4000)
+        }
+    }
+    val waiting = actions.values.flatten()
+    LaunchedEffect(messages.size, pending, waiting.size) {
+        val count = messages.size + waiting.size + if (pending != null) 1 else 0
+        if (count > 0) list.animateScrollToItem(count - 1)
+    }
+    BackHandler(showMuse) { shown = null }
+    Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        TextButton({ if (showMuse) shown = null else close() }) { Text(if (showMuse) "Kembali ke grup" else "Semua grup") }
+        Text(group.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (!showMuse) TextButton({ shown = "" }) { Text("Tampilan Muse") }
+    }
+    if (showMuse) Row(Modifier.padding(horizontal = 16.dp).horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChip(shown == "", { shown = "" }, { Text("Semua") })
+        (listOf(leader) + others.map { it.first }).forEach { account ->
+            FilterChip(shown == account.id, { shown = account.id }, { Text(account.name) })
+        }
+    }
+    // Kontak punya baris sendiri, supaya namanya tidak terjepit tombol di layar HP.
+    if (!showMuse) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        AccountAvatar(leader)
+        Text(leader.name, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleSmall,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box {
+            TextButton({ linkMenu = true }, enabled = !linking && others.isNotEmpty()) { Text("Hubungkan") }
+            DropdownMenu(linkMenu, { linkMenu = false }) {
+                others.forEach { (account, member) ->
+                    DropdownMenuItem({ Text(account.name) }, {
+                        linkMenu = false
+                        link(account.name) { connectPeers(session, member) }
+                    })
+                }
+            }
+        }
+        TextButton({ host.peerMenu = PeerMenu(leader.id) }) { Text("Kontak") }
+    }
+    if (!showMuse) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val phase by rememberInfiniteTransition(label = "Aliran").animateFloat(0f, 1f,
+            infiniteRepeatable(tween(2000, easing = LinearEasing)), label = "Koneksi")
+        val color = MaterialTheme.colorScheme.primary
+        Canvas(Modifier.width(40.dp).height(8.dp)) {
+            val y = size.height / 2
+            drawLine(color, Offset(0f, y), Offset(size.width, y), 2.dp.toPx())
+            drawCircle(color, 4.dp.toPx(), Offset(phase * size.width, y))
+        }
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            names.forEach { name ->
+                FilterChip(name !in skip, { skip = if (name in skip) skip - name else skip + name }, { Text(name) },
+                    leadingIcon = { Face(faces[name], name, 22) })
+            }
+            if (names.isEmpty()) Text("Membaca kontak…", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    Box(Modifier.fillMaxWidth().weight(1f)) {
+        others.forEach { (account, member) -> SessionPage(member, visible = shown == account.id) }
+        SessionPage(session, visible = shown == leader.id)
+        if (shown == "") MemberList(listOf(leader to session) + others) { shown = it }
+        if (!showMuse) LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (messages.isEmpty() && pending == null) item {
+                Text(if (names.isEmpty()) "Kontak Muse Network akan tampil di sini." else "Belum ada percakapan. Kirim pesan pertama.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            items(messages) { m ->
+                Row(Modifier.animateItem().fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp,
+                    if (m.mine) Alignment.End else Alignment.Start)) {
+                    if (!m.mine) Face(faces[m.from], m.from, 32)
+                    ChatBubble(m.mine, m.from, m.text,
+                        runCatching { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(millis(m.time))) }.getOrDefault(""),
+                        m.files) { name -> download(m, name) }
+                    if (m.mine) Face(avatars[leader.id] ?: faces[""], leader.name, 32)
+                }
+            }
+            pending?.let { item {
+                Box(Modifier.animateItem().fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                    ChatBubble(true, "", it.first, "Diteruskan Muse…")
+                }
+            } }
+            items(waiting) { card ->
+                Row(Modifier.animateItem(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AccountAvatar(card.account)
+                    OutlinedCard(Modifier.widthIn(max = 300.dp)) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(card.account.name, style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary)
+                            Text(card.title.ifEmpty { "Saran balasan di Muse" })
+                            if (card.detail.isNotEmpty()) Text(card.detail, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            card.buttons.forEach { label ->
+                                OutlinedButton({ press(card, label) }) { Text(label) }
                             }
                         }
                     }
                 }
-                peer?.events?.firstOrNull()?.let { Text(it, Modifier.padding(top = 8.dp),
-                    style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             }
+        }
+    }
+    if (showMuse) return
+    if (problem.isNotEmpty()) Text(problem, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error)
+    confirmName?.let { name ->
+        TextButton({ link(name) { confirmPeer(session, name) } }, Modifier.padding(horizontal = 8.dp)) { Text("Konfirmasi $name") }
+    }
+    if (uploads.isNotEmpty()) Row(Modifier.padding(horizontal = 12.dp).horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        uploads.forEach { file -> InputChip(true, { uploads = uploads - file }, { Text("${file.name} ✕") }) }
+    }
+    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        TextButton({ picker.launch(arrayOf("*/*")) }, enabled = !sending) { Text("Lampirkan") }
+        OutlinedTextField(draft, { if (it.length <= 4000) draft = it }, Modifier.weight(1f), maxLines = 4,
+            placeholder = { Text("Tulis pesan untuk grup") })
+        val to = names.filterNot { it in skip }
+        FilledTonalButton(enabled = !sending && (draft.isNotBlank() || uploads.isNotEmpty()) && to.isNotEmpty(), onClick = {
+            val text = draft.trim()
+            val files = uploads
+            sending = true
+            // Pesan langsung tampil; meneruskannya lewat Muse butuh beberapa detik.
+            draft = ""
+            uploads = emptyList()
+            pending = (listOf(text) + files.map { "📎 ${it.name}" }).filter { it.isNotEmpty() }
+                .joinToString("\n") to System.currentTimeMillis() - 5000
+            scope.launch {
+                try {
+                    val payload = JSONArray(files.map { it.json })
+                    if (page.withLock { session.sendToPeers(to, text, payload) }) problem = ""
+                    else {
+                        // Gagal: teks dan lampiran dikembalikan ke kolom tulis.
+                        pending = null
+                        if (draft.isEmpty()) draft = text
+                        uploads = files
+                        problem = session.error.ifEmpty { "Belum terkirim. Buka Muse untuk memeriksa." }
+                    }
+                } finally {
+                    sending = false
+                }
+            }
+        }) { Text(if (sending) "Mengirim…" else "Kirim") }
+    }
+}
+
+@Composable
+private fun Face(photo: String?, name: String, size: Int) {
+    val image = remember(photo) { dataImage(photo) }
+    Box(Modifier.size(size.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
+        contentAlignment = Alignment.Center) {
+        if (image != null) Image(image, name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        else Text(name.take(1).uppercase(), style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+private fun ChatBubble(mine: Boolean, from: String, text: String, time: String,
+    files: List<PeerFile> = emptyList(), download: (String) -> Unit = {}) {
+    Surface(Modifier.widthIn(max = 280.dp), shape = MaterialTheme.shapes.large,
+        color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            if (!mine) Text(from, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            if (text.isNotEmpty()) SelectionContainer { Text(text) }
+            files.forEach { file ->
+                val image = remember(file.thumb) { dataImage(file.thumb) }
+                if (image != null) Image(image, file.name,
+                    Modifier.padding(top = 6.dp).fillMaxWidth().heightIn(max = 220.dp).clickable { download(file.name) },
+                    contentScale = ContentScale.Fit)
+                TextButton({ download(file.name) }) { Text("Unduh ${file.name}") }
+            }
+            Text(time, Modifier.align(Alignment.End), style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

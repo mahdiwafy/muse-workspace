@@ -107,7 +107,7 @@ impl From<BackupError> for Failure {
 
 pub struct App<E> {
     pub engine: E,
-    data: Mutex<Data>,
+    pub(crate) data: Mutex<Data>,
     path: PathBuf,
     pairing: Mutex<Option<Pairing>>,
     /// Nama `.ts.net` laptop ini, bila Tailscale aktif.
@@ -121,6 +121,8 @@ pub struct App<E> {
     groups_seen: Mutex<HashMap<String, i64>>,
     unread: Mutex<HashMap<String, Unread>>,
     peers: Mutex<HashMap<String, Value>>,
+    /// Akun yang avatarnya sudah disalin sejak aplikasi dibuka.
+    avatars: Mutex<std::collections::HashSet<String>>,
     /// Dipegang selama pengaturan VPN diterapkan.
     applying: tokio::sync::Mutex<()>,
 }
@@ -143,6 +145,7 @@ impl<E: Engine> App<E> {
             groups_seen: Mutex::default(),
             unread: Mutex::default(),
             peers: Mutex::default(),
+            avatars: Mutex::default(),
             applying: tokio::sync::Mutex::default(),
         }))
     }
@@ -271,6 +274,23 @@ impl<E: Engine> App<E> {
         data.skills.iter().find(|s| s.id == id).cloned().map(Some).ok_or_else(Failure::not_found)
     }
 
+    /// Menyalin avatar Muse ke daftar akun, sekali per akun selama aplikasi berjalan.
+    async fn sync_avatar(&self, id: &str) {
+        if self.avatars.lock().unwrap().contains(id) {
+            return;
+        }
+        let Some(avatar) = self.engine.avatar(id).await else { return };
+        let saved = self.update(|d| {
+            if let Some(a) = d.accounts.iter_mut().find(|a| a.id == id) {
+                a.avatar = Some(avatar);
+            }
+            Ok(())
+        });
+        if saved.is_ok() {
+            self.avatars.lock().unwrap().insert(id.into());
+        }
+    }
+
     fn account(&self, id: &str) -> Outcome<Account> {
         let data = self.data.lock().unwrap();
         data.accounts.iter().find(|a| a.id == id).cloned().ok_or_else(Failure::not_found)
@@ -309,9 +329,17 @@ pub fn router<E: Engine>(app: Arc<App<E>>) -> Router {
         .route("/accounts/{id}/network", put(edit_account_network).delete(remove_account_network))
         .route("/accounts/{id}/network/test", post(test_account_network))
         .route("/accounts/{id}/login", post(login))
+        .route("/accounts/{id}/pip", post(pip))
         .route("/accounts/{id}/network/invite", post(open_invite))
+        .route("/accounts/{id}/network/connect", post(connect_peer))
         .route("/accounts/{id}/network/peers", post(show_peers))
+        .route("/accounts/{id}/network/chat", post(peer_chat))
+        .route("/accounts/{id}/network/file", post(peer_file))
+        .route("/accounts/{id}/network/send", post(peer_send).layer(DefaultBodyLimit::max(22 * 1024 * 1024)))
+        .route("/accounts/{id}/actions", post(read_actions))
+        .route("/accounts/{id}/actions/click", post(click_action))
         .route("/network/peers", get(peer_list))
+        .route("/glance", get(glance))
         .route("/accounts/{id}/refresh", post(refresh))
         .route("/accounts/{id}/new-chat", post(new_chat))
         .route("/accounts/{id}/main-chat", post(main_chat))
@@ -486,7 +514,7 @@ async fn state<E: Engine>(
         "account_networks": data.account_networks.iter()
             .map(|(id, n)| (id.clone(), json!({ "kind": n.kind, "country": n.country })))
             .collect::<serde_json::Map<_, _>>(),
-        "mute": data.mute, "local": local.0.0, "version": env!("CARGO_PKG_VERSION"),
+        "mute": data.mute, "auto_approve": data.auto_approve, "local": local.0.0, "version": env!("CARGO_PKG_VERSION"),
     }))
 }
 
@@ -654,13 +682,183 @@ async fn show_peers<E: Engine>(
     done()
 }
 
+fn contact_name(name: &str) -> Outcome<&str> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 80 || name.chars().any(char::is_control) {
+        return Err(Failure::bad("kontak_tidak_sah"));
+    }
+    Ok(name)
+}
+
+#[derive(Deserialize)]
+struct PeerChat {
+    contact: String,
+}
+
+async fn peer_chat<E: Engine>(
+    State(app): Shared<E>,
+    Path(id): Path<String>,
+    Json(body): Json<PeerChat>,
+) -> Outcome<Json<Value>> {
+    app.account(&id)?;
+    let contact = contact_name(&body.contact)?;
+    let lock = app.lock(&id);
+    let _turn = lock.lock().await;
+    let chat = app.note_login(&id, app.engine.peer_chat(&id, contact, &Value::Null).await)?;
+    app.sync_avatar(&id).await;
+    Ok(Json(json!({ "messages": chat["messages"], "avatars": chat["avatars"] })))
+}
+
+#[derive(Deserialize)]
+struct PeerFile {
+    contact: String,
+    message: String,
+    name: String,
+}
+
+async fn peer_file<E: Engine>(
+    State(app): Shared<E>,
+    Path(id): Path<String>,
+    Json(body): Json<PeerFile>,
+) -> Outcome<Json<Value>> {
+    app.account(&id)?;
+    let contact = contact_name(&body.contact)?;
+    let wanted = json!({ "message": required(&body.message, 80)?, "name": required(&body.name, 255)? });
+    let lock = app.lock(&id);
+    let _turn = lock.lock().await;
+    let found = app.note_login(&id, app.engine.peer_chat(&id, contact, &wanted).await)?;
+    match found["error"].as_str() {
+        Some("terlalu_besar") => Err(Failure::bad("berkas_terlalu_besar")),
+        Some(_) => Err(Failure::bad("berkas_tidak_tersedia")),
+        None => Ok(Json(found["file"].clone())),
+    }
+}
+
+async fn read_actions<E: Engine>(State(app): Shared<E>, Path(id): Path<String>) -> Outcome<Json<Value>> {
+    app.account(&id)?;
+    let lock = app.lock(&id);
+    let _turn = lock.lock().await;
+    app.engine.main_chat(&id).await?;
+    let found = app.note_login(&id, app.engine.actions(&id, &Value::Null).await)?;
+    app.sync_avatar(&id).await;
+    Ok(Json(json!({ "approvals": found["approvals"], "replies": found["replies"] })))
+}
+
+#[derive(Deserialize)]
+struct ActionClick {
+    /// Judul kartu persetujuan; kosong untuk saran balasan.
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    label: String,
+    /// Menghentikan balasan yang sedang ditulis.
+    #[serde(default)]
+    stop: bool,
+    /// Tekan di halaman yang sedang terbuka, tanpa kembali ke obrolan utama.
+    #[serde(default)]
+    here: bool,
+}
+
+/// Menekan tombol Muse atas pilihan pemilik di kolom grup.
+async fn click_action<E: Engine>(
+    State(app): Shared<E>,
+    Path(id): Path<String>,
+    Json(body): Json<ActionClick>,
+) -> Outcome {
+    app.account(&id)?;
+    let click = match body.stop {
+        true => json!({ "stop": true }),
+        false => json!({ "title": body.title, "label": required(&body.label, 200)? }),
+    };
+    let lock = app.lock(&id);
+    let _turn = lock.lock().await;
+    if !body.here {
+        app.engine.main_chat(&id).await?;
+    }
+    app.note_login(&id, app.engine.actions(&id, &click).await)?;
+    done()
+}
+
+#[derive(Deserialize)]
+struct PeerMessage {
+    to: Vec<String>,
+    text: String,
+    #[serde(default)]
+    files: Vec<Upload>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Upload {
+    name: String,
+    #[serde(rename = "type", default)]
+    mime: String,
+    /// Isi berkas dalam base64.
+    data: String,
+}
+
+/// Pesan antar-Muse tidak bisa diketik langsung, jadi dititipkan ke Muse milik akun ini.
+async fn peer_send<E: Engine>(
+    State(app): Shared<E>,
+    Path(id): Path<String>,
+    Json(body): Json<PeerMessage>,
+) -> Outcome {
+    app.account(&id)?;
+    // Berkas boleh dikirim tanpa teks.
+    let text = match body.text.trim() {
+        "" if !body.files.is_empty() => String::new(),
+        _ => required(&body.text, 4000)?,
+    };
+    let valid = |f: &Upload| {
+        !f.name.is_empty()
+            && f.name.chars().count() <= 200
+            && !f.name.chars().any(|c| c.is_control() || "/\\".contains(c))
+            && !f.data.is_empty()
+            && f.data.bytes().all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b))
+    };
+    // 15 MB isi berkas menjadi sekitar 20 juta huruf base64.
+    if body.files.len() > 4
+        || !body.files.iter().all(valid)
+        || body.files.iter().map(|f| f.data.len()).sum::<usize>() > 20 * 1024 * 1024
+    {
+        return Err(Failure::bad("berkas_tidak_sah"));
+    }
+    if body.to.is_empty() || body.to.len() > 49 {
+        return Err(Failure::bad("kontak_tidak_sah"));
+    }
+    let names = body.to.iter().map(|n| contact_name(n)).collect::<Outcome<Vec<_>>>()?;
+    let prompt = format!(
+        "Kirim pesan berikut lewat Muse Network ke Muse milik: {}. Teruskan isinya persis seperti tertulis, lalu kabari saya balasannya.\n\n{text}",
+        names.join(", ")
+    );
+    let lock = app.lock(&id);
+    let _turn = lock.lock().await;
+    app.engine.main_chat(&id).await?;
+    let sent = if body.files.is_empty() {
+        app.engine.send(&id, &prompt).await
+    } else {
+        app.engine.send_files(&id, &prompt, &json!(body.files)).await
+    };
+    app.note_login(&id, sent)?;
+    // Pembacaan transkrip memindahkan halaman. Beri waktu pesan sampai ke server dulu.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    done()
+}
+
 async fn open_invite<E: Engine>(
     State(app): Shared<E>,
     Path(id): Path<String>,
     Json(body): Json<FillBody>,
 ) -> Outcome {
     app.account(&id)?;
-    let link = body.text.trim();
+    let url = invite_url(body.text.trim())?;
+    let lock = app.lock(&id);
+    let _turn = lock.lock().await;
+    app.engine.open_invite(&id, url).await?;
+    done()
+}
+
+/// Hanya tautan undangan resmi yang boleh dibuka.
+fn invite_url(link: &str) -> Outcome<tauri::Url> {
     let token = link.strip_prefix("https://muse.ai/peer/accept#").unwrap_or_default();
     if token.is_empty()
         || token.len() > 4096
@@ -668,11 +866,57 @@ async fn open_invite<E: Engine>(
     {
         return Err(Failure::bad("undangan_tidak_sah"));
     }
-    let url = tauri::Url::parse(link).map_err(|_| Failure::bad("undangan_tidak_sah"))?;
-    let lock = app.lock(&id);
+    tauri::Url::parse(link).map_err(|_| Failure::bad("undangan_tidak_sah"))
+}
+
+#[derive(Deserialize)]
+struct PeerConnect {
+    /// Akun ketua yang disambungkan ke akun `{id}`.
+    from: String,
+    /// Nama pengirim pada undangan yang disetujui pemilik.
+    accept: Option<String>,
+    /// Nama penerima yang dikonfirmasi pemilik di akun ketua.
+    confirm: Option<String>,
+}
+
+/// Satu langkah sambung pada satu akun, dengan giliran akun itu sendiri.
+async fn connect_step<E: Engine>(app: &App<E>, id: &str, step: Value) -> Outcome<Value> {
+    let lock = app.lock(id);
     let _turn = lock.lock().await;
-    app.engine.open_invite(&id, url).await?;
-    done()
+    app.note_login(id, app.engine.connect(id, &step).await)
+}
+
+/// Menyambungkan dua akun tanpa jendela Muse. Menerima undangan (`accept`) dan konfirmasi
+/// ketua (`confirm`) hanya jalan atas pilihan pemilik.
+async fn connect_peer<E: Engine>(
+    State(app): Shared<E>,
+    Path(id): Path<String>,
+    Json(body): Json<PeerConnect>,
+) -> Outcome<Json<Value>> {
+    let from = body.from.as_str();
+    app.account(&id)?;
+    app.account(from)?;
+    if from == id {
+        return Err(Failure::bad("kontak_tidak_sah"));
+    }
+    if let Some(name) = body.confirm {
+        connect_step(&app, from, json!({ "do": "confirm", "name": name })).await?;
+        return Ok(Json(json!({})));
+    }
+    if let Some(name) = body.accept {
+        connect_step(&app, &id, json!({ "do": "accept", "name": name })).await?;
+        let found = connect_step(&app, from, json!({ "do": "pending", "wait": true })).await?;
+        return Ok(Json(json!({ "confirm": found["name"] })));
+    }
+    // Undangan yang sudah diterima tetapi belum dikonfirmasi tidak perlu dibuat ulang.
+    let pending = connect_step(&app, from, json!({ "do": "pending" })).await?;
+    if pending["name"].is_string() {
+        return Ok(Json(json!({ "confirm": pending["name"] })));
+    }
+    let found = connect_step(&app, from, json!({ "do": "link" })).await?;
+    let url = invite_url(found["link"].as_str().unwrap_or_default())?;
+    let found = connect_step(&app, &id, json!({ "do": "read", "url": url.as_str() })).await?;
+    Ok(Json(json!({ "name": found["name"], "detail": found["detail"], "connected": found["connected"] })))
 }
 
 async fn login<E: Engine>(State(app): Shared<E>, Path(id): Path<String>) -> Outcome {
@@ -681,9 +925,20 @@ async fn login<E: Engine>(State(app): Shared<E>, Path(id): Path<String>) -> Outc
     done()
 }
 
+async fn pip<E: Engine>(State(app): Shared<E>, Path(id): Path<String>) -> Outcome {
+    app.account(&id)?;
+    app.engine.show_pip(&id).await?;
+    done()
+}
+
+async fn glance<E: Engine>(State(app): Shared<E>) -> Json<Value> {
+    Json(Value::Object(app.engine.glance().await.into_iter().collect()))
+}
+
 async fn refresh<E: Engine>(State(app): Shared<E>, Path(id): Path<String>) -> Outcome<Json<Account>> {
     app.account(&id)?;
     let fresh = app.note_login(&id, app.engine.quota(&id).await)?;
+    app.sync_avatar(&id).await;
     app.update(|d| {
         let a = d.accounts.iter_mut().find(|a| a.id == id).ok_or_else(Failure::not_found)?;
         a.quota = quota::merge(a.quota.take(), Some(fresh));
@@ -714,7 +969,9 @@ async fn read_chat<E: Engine>(
     app.account(&id)?;
     let lock = app.lock(&id);
     let _turn = lock.lock().await;
-    Ok(Json(app.note_login(&id, app.engine.read(&id).await)?))
+    let chat = app.note_login(&id, app.engine.read(&id).await)?;
+    app.sync_avatar(&id).await;
+    Ok(Json(chat))
 }
 
 #[derive(Deserialize)]
@@ -959,12 +1216,22 @@ async fn remove_prompt<E: Engine>(State(app): Shared<E>, Path(id): Path<String>)
 
 #[derive(Deserialize)]
 struct Settings {
-    mute: bool,
+    mute: Option<bool>,
+    auto_approve: Option<bool>,
 }
 
-async fn edit_settings<E: Engine>(State(app): Shared<E>, Json(body): Json<Settings>) -> Outcome {
+async fn edit_settings<E: Engine>(
+    State(app): Shared<E>,
+    local: axum::Extension<IsLocal>,
+    Json(body): Json<Settings>,
+) -> Outcome {
+    // Melonggarkan persetujuan hanya boleh dari laptop, bukan dari perangkat jarak jauh.
+    if body.auto_approve == Some(true) && !local.0 .0 {
+        return Err(Failure::new(StatusCode::FORBIDDEN, "hanya_dari_laptop"));
+    }
     app.update(|d| {
-        d.mute = body.mute;
+        d.mute = body.mute.unwrap_or(d.mute);
+        d.auto_approve = body.auto_approve.unwrap_or(d.auto_approve);
         Ok(())
     })?;
     done()
@@ -1173,7 +1440,7 @@ struct ScanBody {
     path: String,
 }
 
-/// Mencari `SKILL.md` di folder laptop. Hasilnya dipilih dulu oleh pemilik sebelum diimpor.
+/// Mencari `SKILL.md` atau `SKILL.txt` di folder laptop. Hasilnya dipilih dulu oleh pemilik sebelum diimpor.
 async fn scan_skills<E: Engine>(State(_): Shared<E>, Json(body): Json<ScanBody>) -> Outcome {
     let home = std::env::var("USERPROFILE").unwrap_or_default();
     let root = PathBuf::from(match body.path.trim() {
@@ -1190,7 +1457,9 @@ async fn scan_skills<E: Engine>(State(_): Shared<E>, Json(body): Json<ScanBody>)
                 let Ok(kind) = entry.file_type() else { continue };
                 if kind.is_dir() && depth < 4 && found.len() < 300 {
                     folders.push((entry.path(), depth + 1));
-                } else if kind.is_file() && entry.file_name().eq_ignore_ascii_case("SKILL.md") {
+                } else if kind.is_file()
+                    && ["SKILL.md", "SKILL.txt"].iter().any(|n| entry.file_name().eq_ignore_ascii_case(n))
+                {
                     let text = std::fs::read_to_string(entry.path()).unwrap_or_default();
                     if let Ok(skill) = skills::parse(&text) {
                         found.push(json!({
@@ -1236,7 +1505,7 @@ impl GroupBody {
             }
         }
         group.roles.retain(|id, _| group.members.contains(id));
-        if (2..=6).contains(&group.members.len()) {
+        if (2..=50).contains(&group.members.len()) {
             Ok(())
         } else {
             Err(Failure::bad("anggota_kurang"))
@@ -1350,6 +1619,10 @@ pub async fn watch<E: Engine>(app: Arc<App<E>>) {
         tokio::time::sleep(Duration::from_secs(10)).await;
         app.check_alerts().await;
         app.engine.reap_idle().await;
+        let auto = app.data.lock().unwrap().auto_approve;
+        if auto {
+            app.engine.auto_approve().await;
+        }
         app.check_vpn_requests().await;
     }
 }

@@ -43,7 +43,7 @@ private fun mediaName(url: String, disposition: String?, mime: String): String =
         .map { if (it.isISOControl() || it in "/\\:") '_' else it }.joinToString("")
         .take(180).trim(' ', '.').ifBlank { "Unduhan Muse" }
 
-private class PageMedia(private val session: Session) {
+internal class PageMedia(private val session: Session) {
     private var pending: Pair<String, CompletableDeferred<JSONObject>>? = null
     private val page = session.page
     private val supported = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) &&
@@ -154,7 +154,7 @@ internal fun MediaDownloadPicker(session: Session): String? {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val page = session.page
-    val media = remember(session) { PageMedia(session) }
+    val media = session.media
     var status by remember(session) { mutableStateOf<String?>(null) }
     var prepared by remember(session) { mutableStateOf<File?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->

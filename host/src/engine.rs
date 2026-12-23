@@ -87,13 +87,15 @@ pub trait Engine: Send + Sync + 'static {
     fn tasks(&self, id: &str) -> impl Future<Output = Reply<Vec<Task>>> + Send;
     /// Bertanya di obrolan sampingan milik `group` dan menunggu jawabannya selesai.
     /// `fresh` dikirim bila obrolan itu harus dibuat baru, sehingga memuat riwayat grup.
+    /// `saved` penanda obrolan lama dari data persisten; hasil kedua penanda terbaru untuk disimpan.
     fn ask(
         &self,
         id: &str,
         group: &str,
         text: &str,
         fresh: &str,
-    ) -> impl Future<Output = Reply<String>> + Send;
+        saved: Option<Message>,
+    ) -> impl Future<Output = Reply<(String, Option<Message>)>> + Send;
     /// Kejadian baru pada akun yang jendelanya terbuka dan tidak sedang dilihat.
     fn alerts(&self) -> impl Future<Output = Vec<ActivityAlert>> + Send;
     /// Membuka akun di latar belakang agar dapat dipantau, sebanyak yang muat.
@@ -104,6 +106,12 @@ pub trait Engine: Send + Sync + 'static {
     /// Kembali ke obrolan utama.
     fn main_chat(&self, id: &str) -> impl Future<Output = Reply<()>> + Send;
     fn show_login(&self, id: &str) -> impl Future<Output = Reply<()>> + Send;
+    /// Halaman Muse satu akun sebagai jendela kecil yang selalu di atas.
+    fn show_pip(&self, id: &str) -> impl Future<Output = Reply<()>> + Send;
+    /// Menekan tombol setuju di semua halaman Muse yang sedang terbuka.
+    fn auto_approve(&self) -> impl Future<Output = ()> + Send;
+    /// Keadaan halaman Muse yang sedang terbuka, tanpa membuka atau memindahkan apa pun.
+    fn glance(&self) -> impl Future<Output = Vec<(String, serde_json::Value)>> + Send;
     fn peer_states(&self) -> impl Future<Output = Vec<(String, serde_json::Value)>> + Send;
     fn show_peers(
         &self,
@@ -112,7 +120,36 @@ pub trait Engine: Send + Sync + 'static {
         share: bool,
         background: bool,
     ) -> impl Future<Output = Reply<()>> + Send;
+    /// Membaca transkrip percakapan Muse Network dengan satu kontak.
+    /// Bila `file` bukan null, yang diambil isi lampiran `{message, name}`.
+    fn peer_chat(
+        &self,
+        id: &str,
+        contact: &str,
+        file: &serde_json::Value,
+    ) -> impl Future<Output = Reply<serde_json::Value>> + Send;
+    /// Foto avatar dari jendela yang sudah terbuka; tidak membuka akun baru.
+    fn avatar(&self, id: &str) -> impl Future<Output = Option<String>> + Send;
+    /// Membaca tombol yang ditawarkan Muse di obrolan utama, atau menekan satu bila `click` bukan null.
+    fn actions(
+        &self,
+        id: &str,
+        click: &serde_json::Value,
+    ) -> impl Future<Output = Reply<serde_json::Value>> + Send;
+    /// Mengirim pesan beserta lampiran `[{name, type, data}]` berisi base64.
+    fn send_files(
+        &self,
+        id: &str,
+        text: &str,
+        files: &serde_json::Value,
+    ) -> impl Future<Output = Reply<()>> + Send;
     fn open_invite(&self, id: &str, url: tauri::Url) -> impl Future<Output = Reply<()>> + Send;
+    /// Satu langkah sambung Muse Network di jendela tersembunyi: `{do: link | read | accept | pending | confirm}`.
+    fn connect(
+        &self,
+        id: &str,
+        step: &serde_json::Value,
+    ) -> impl Future<Output = Reply<serde_json::Value>> + Send;
     fn remove(&self, id: &str) -> impl Future<Output = Reply<()>> + Send;
     fn cookies(&self, id: &str) -> impl Future<Output = Reply<Vec<SavedCookie>>> + Send;
     fn set_cookies(&self, id: &str, cookies: Vec<SavedCookie>) -> impl Future<Output = Reply<()>> + Send;

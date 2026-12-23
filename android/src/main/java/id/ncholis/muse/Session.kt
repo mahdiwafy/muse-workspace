@@ -2,6 +2,10 @@ package id.ncholis.muse
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import android.view.ViewGroup.LayoutParams
 import android.webkit.*
 import androidx.core.view.doOnLayout
@@ -9,11 +13,20 @@ import androidx.compose.runtime.*
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.*
+import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 import kotlin.coroutines.resume
 
 data class Message(val user: Boolean, val text: String, val id: String)
+
+/** Avatar Muse per akun; disimpan juga di preferensi agar tampil sebelum halamannya dibuka. */
+internal val avatars = mutableStateMapOf<String, String>()
+
+internal fun dataImage(url: String?): ImageBitmap? = runCatching {
+    val bytes = Base64.decode(url!!.substringAfter(";base64,"), Base64.DEFAULT)
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)!!.asImageBitmap()
+}.getOrNull()
 
 @SuppressLint("SetJavaScriptEnabled")
 class Session(private val context: Context, private val profile: String, val saveQuota: (String) -> Unit) {
@@ -23,12 +36,19 @@ class Session(private val context: Context, private val profile: String, val sav
     private fun script(name: String) = scripts.getOrPut(name) {
         context.assets.open("$name.js").bufferedReader().use { it.readText() }
     }
+
+    /** Hanya bekerja bila pemilik menyalakannya di Pengaturan. */
+    private suspend fun autoApprove() {
+        if (context.getSharedPreferences("workspace", Context.MODE_PRIVATE).getBoolean("auto-approve", false))
+            runScript(script("approve"))
+    }
     var messages by mutableStateOf(emptyList<Message>())
     var status by mutableStateOf("Menghubungkan…")
     var ready by mutableStateOf(false)
     var approval by mutableStateOf(false)
         private set
     var sending by mutableStateOf(false)
+    var working by mutableStateOf(false)
     var original by mutableStateOf(true)
     var error by mutableStateOf("")
     var loading by mutableStateOf(true)
@@ -45,6 +65,8 @@ class Session(private val context: Context, private val profile: String, val sav
     private var loaded = false
     var downloadLink: ((String, String) -> Boolean)? = null
 
+    // Satu per WebView: listener yang sama tidak boleh didaftarkan dua kali.
+    internal val media by lazy { PageMedia(this) }
     val page = WebView(context).apply {
         if (profile != "default") WebViewCompat.setProfile(this, profile)
         // WebView dengan tinggi WRAP_CONTENT dapat menghitung 100dvh sebagai nol.
@@ -165,6 +187,137 @@ class Session(private val context: Context, private val profile: String, val sav
         }
     }
 
+    /** Membuka Muse Network lalu mengulang skrip sampai hasilnya siap. */
+    private suspend fun network(js: String, done: (JSONObject) -> Boolean): JSONObject? {
+        repeat(60) {
+            if (sending || switching || !MuseVpn.allowed()) return null
+            if (loaded && page.url?.startsWith("https://muse.ai/connections") != true) {
+                page.loadUrl("https://muse.ai/connections")
+                delay(1000)
+            } else runScript(js)?.let { if (done(it)) return it }
+            delay(350)
+        }
+        return null
+    }
+
+    /** Satu langkah sambung Muse Network (lihat connect.js). `url` null berarti tetap di halaman sekarang. */
+    internal suspend fun connect(step: JSONObject, url: String? = "https://muse.ai/connections"): JSONObject? {
+        if (sending || switching || !MuseVpn.allowed()) return null
+        if (url != null) {
+            page.loadUrl(url)
+            delay(1000)
+        }
+        val js = script("connect").replace("__STEP__", step.toString())
+        repeat(60) {
+            val found = runScript(js)
+            when (found?.optString("status")) {
+                "ok" -> return found
+                "unavailable" -> return null
+            }
+            delay(350)
+        }
+        return null
+    }
+
+    internal suspend fun peerNames(): List<String>? {
+        val found = network(script("peers").replace("__PEER_ACTION__", "null")) { it.has("names") } ?: return null
+        val names = found.getJSONArray("names")
+        return List(names.length()) { names.getString(it) }
+    }
+
+    internal suspend fun peerChat(contact: String): PeerLog? {
+        val js = script("peer_chat").replace("__FILE__", "null").replace("__CONTACT__", JSONObject.quote(contact))
+        val data = network(js) { it.optString("status") == "ok" } ?: return null
+        captureAvatar()
+        val rows = data.getJSONArray("messages")
+        val faces = data.optJSONObject("avatars") ?: JSONObject()
+        return PeerLog(List(rows.length()) {
+            val m = rows.getJSONObject(it)
+            val files = m.optJSONArray("files") ?: JSONArray()
+            PeerMessage(m.optString("from"), m.optBoolean("mine"), m.optString("time"), m.optString("text"),
+                List(files.length()) { i ->
+                    val file = files.getJSONObject(i)
+                    PeerFile(file.optString("name"), file.optString("thumb"))
+                }, m.optString("id"), contact)
+        }, faces.keys().asSequence().associateWith { faces.optString(it) })
+    }
+
+    /** Isi satu lampiran sebagai data URL, atau null bila belum bisa diambil. */
+    internal suspend fun peerFile(message: PeerMessage, name: String): String? {
+        val wanted = JSONObject().put("message", message.id).put("name", name)
+        val js = script("peer_chat").replace("__FILE__", wanted.toString())
+            .replace("__CONTACT__", JSONObject.quote(message.contact))
+        val data = network(js) { it.optString("status") == "ok" } ?: return null
+        return data.optJSONObject("file")?.optString("data")?.takeIf { it.startsWith("data:") }
+    }
+
+    private suspend fun captureAvatar() {
+        if (profile in avatars) return
+        val photo = runScript(script("avatar"))?.optString("avatar").orEmpty()
+        if (!photo.startsWith("data:image/")) return
+        avatars[profile] = photo
+        context.getSharedPreferences("workspace", Context.MODE_PRIVATE).edit().putString("avatar-$profile", photo).apply()
+    }
+
+    /** Membaca tombol Muse di obrolan utama, atau menekan satu bila `click` diisi. */
+    /** Membaca halaman yang sedang terbuka tanpa memindahkannya, untuk layar Akun. */
+    internal suspend fun glance(): JSONObject? {
+        if (!loaded || sending || switching || !MuseVpn.allowed()) return null
+        return runScript(script("glance"))?.takeIf { it.optBoolean("ok") }
+    }
+
+    /** Menekan tombol di halaman yang sedang terbuka. */
+    internal suspend fun pressHere(click: JSONObject): Boolean =
+        loaded && MuseVpn.allowed() && runScript(script("actions").replace("__CLICK__", click.toString()))?.optBoolean("ok") == true
+
+    internal suspend fun actions(click: JSONObject? = null): JSONObject? {
+        if (sending || switching || !MuseVpn.allowed()) return null
+        if (page.url != "https://muse.ai/") {
+            if (page.url == null) return null
+            page.loadUrl("https://muse.ai/")
+            delay(1000)
+        }
+        withTimeoutOrNull(20000) { while (!loaded) delay(500) } ?: return null
+        delay(2000)
+        captureAvatar()
+        autoApprove()
+        return runScript(script("actions").replace("__CLICK__", click?.toString() ?: "null"))
+            ?.takeIf { it.optBoolean("ok") }
+    }
+
+    /** Pesan antar-Muse tidak bisa diketik langsung, jadi dititipkan ke Muse milik akun ini. */
+    internal suspend fun sendToPeers(to: List<String>, text: String, files: JSONArray = JSONArray()): Boolean {
+        if (!loaded || !MuseVpn.allowed()) return false
+        if (page.url != "https://muse.ai/") page.loadUrl("https://muse.ai/")
+        withTimeoutOrNull(30000) { delay(1000); while (!ready) delay(500) } ?: return false
+        if (!switchChat(false)) return false
+        withTimeoutOrNull(15000) { while (!ready) delay(500) } ?: return false
+        val prompt = "Kirim pesan berikut lewat Muse Network ke Muse milik: ${to.joinToString()}. " +
+            "Teruskan isinya persis seperti tertulis, lalu kabari saya balasannya.\n\n$text"
+        return if (files.length() == 0) send(prompt) else sendFiles(prompt, files)
+    }
+
+    private suspend fun sendFiles(text: String, files: JSONArray): Boolean {
+        sending = true
+        val start = generation
+        val before = messages.map { it.id }.toSet()
+        return try {
+            if (!fill(text) || runScript(script("attach").replace("__FILES__", files.toString()))?.optBoolean("ok") != true)
+                return false
+            // Muse mengunggah lampiran dulu; tombol kirim yang ditekan terlalu cepat diabaikan.
+            delay(6000)
+            if (!samePage(start) || runScript(script("submit"))?.optBoolean("ok") != true) return false
+            repeat(30) {
+                delay(500)
+                if (!samePage(start)) return false
+                if (messages.any { it.user && it.id.isNotEmpty() && it.id !in before }) return true
+            }
+            false
+        } finally {
+            sending = false
+        }
+    }
+
     suspend fun observe(onlyQuota: Boolean = false, onPeers: ((JSONObject) -> Unit)? = null, onReply: ((String) -> Unit)? = null) {
         var previousReply: String? = null
         var watching = false
@@ -184,8 +337,10 @@ class Session(private val context: Context, private val profile: String, val sav
                 nextQuota = 0
             }
             if (onPeers != null) runScript(peerScript)?.let(onPeers)
+            if (!onlyQuota) autoApprove()
             val chat = if (onlyQuota) null else runScript(read)
             if (generation != lastPage || switching) continue
+            if (chat?.optBoolean("ok") == true) captureAvatar()
             needsLogin = chat?.optBoolean("loggedIn", true) == false
             if (needsLogin) {
                 original = true
@@ -208,6 +363,7 @@ class Session(private val context: Context, private val profile: String, val sav
                 }
                 approval = chat.optBoolean("pendingApproval")
                 val working = chat.optBoolean("working")
+                this@Session.working = working
                 if (working || approval) ready = false
                 if (onReply != null) {
                     val reply = messages.lastOrNull()?.takeUnless { it.user }?.id
@@ -392,3 +548,30 @@ class Session(private val context: Context, private val profile: String, val sav
 }
 
 fun profilesAvailable() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+
+/** Hasil sambung: `pending` berisi nama penerima yang masih menunggu konfirmasi pemilik. */
+internal data class Linked(val message: String, val done: Boolean = false, val pending: String? = null)
+
+private fun step(action: String) = JSONObject().put("do", action)
+
+private fun JSONObject.text(key: String) = if (isNull(key)) null else optString(key).ifEmpty { null }
+
+/** Konfirmasi di akun ketua atas nama penerima. */
+internal suspend fun confirmPeer(leader: Session, name: String) =
+    if (leader.connect(step("confirm").put("name", name)) != null) Linked("$name terhubung.", done = true)
+    else Linked("Konfirmasi belum bisa ditekan. Buka Muse untuk memeriksa.")
+
+/** Sekali tekan: tautan, persetujuan anggota, lalu konfirmasi ketua. Undangan yang sudah menunggu
+ * sebelumnya bisa milik orang lain, jadi tidak dikonfirmasi otomatis. */
+internal suspend fun connectPeers(leader: Session, member: Session): Linked {
+    val failed = Linked("Belum berhasil. Buka Muse untuk menghubungkan secara manual.")
+    val before = leader.connect(step("pending")) ?: return failed
+    before.text("name")?.let { return Linked("$it sudah menerima undangan.", pending = it) }
+    val link = leader.connect(step("link"))?.text("link")?.takeIf(invitePattern::matches) ?: return failed
+    val found = member.connect(step("read"), link) ?: return failed
+    if (found.optBoolean("connected")) return Linked("Sudah terhubung.", done = true)
+    val name = found.text("name") ?: return failed
+    member.connect(step("accept").put("name", name), null) ?: return failed
+    val next = leader.connect(step("pending").put("wait", true))?.text("name") ?: return failed
+    return confirmPeer(leader, next)
+}

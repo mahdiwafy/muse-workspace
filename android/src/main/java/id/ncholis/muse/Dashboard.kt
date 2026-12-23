@@ -1,5 +1,11 @@
 package id.ncholis.muse
 
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.*
+import android.content.Context
+import androidx.compose.ui.draw.clip
 import android.content.SharedPreferences
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
@@ -20,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.viewinterop.AndroidView
@@ -51,7 +58,8 @@ fun SharedPreferences.account(id: String) = Account(
 fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Boolean,
     dark: Boolean, toggle: () -> Unit, tab: Int, showTab: (Int) -> Unit,
     groupId: String?, openGroup: (String?) -> Unit,
-    refreshed: () -> Unit, add: () -> Unit, open: (String) -> Unit) {
+    refreshed: () -> Unit, add: () -> Unit, open: (String) -> Unit,
+    live: Map<String, org.json.JSONObject>, press: (String, String, String) -> Unit) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     var query by rememberSaveable { mutableStateOf("") }
@@ -73,7 +81,7 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
     val best = bestAccount(usable)
     val last = usable.find { it.id == prefs.getString("last", null) } ?: best ?: usable.firstOrNull()
     val chatTarget = last?.takeIf { it.id in unread } ?: usable.firstOrNull { it.id in unread } ?: last
-    val accent = if (dark) Color(0xFFFF945F) else Color(0xFFAE400E)
+    val accent = if (dark) Color(0xFFFF9D6B) else Color(0xFFB83C0F)
     var queue by remember { mutableStateOf(emptyList<String>()) }
     var failed by remember { mutableIntStateOf(0) }
     val blocked = MuseVpn.blocked
@@ -99,26 +107,33 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
                     lineTo(x + size.width * .22f, y - size.height * .16f)
                     lineTo(x + size.width * .22f, size.height * .9f)
                     close()
-                }, Color(0xFFFF895B))
+                }, call)
             }
         }
         Spacer(Modifier.width(10.dp))
         Text(buildAnnotatedString {
-            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Muse") }
+            withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold)) { append("Muse") }
             append(" Workspace")
-        }, Modifier.weight(1f), style = t.titleMedium)
+        }, Modifier.weight(1f), style = t.titleMedium.copy(fontWeight = FontWeight.Medium), color = Color.White)
         IconButton(onClick = toggle) {
             Canvas(Modifier.size(22.dp).semantics { contentDescription = if (dark) "Tema terang" else "Tema gelap" }) {
-                drawCircle(c.onBackground, size.width * .2f, style = androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx()))
+                drawCircle(shellInk, size.width * .2f, style = androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx()))
                 repeat(8) {
                     val angle = PI * it / 4
                     val d = Offset(cos(angle).toFloat(), sin(angle).toFloat()) * size.width
-                    drawLine(c.onBackground, center + d * .34f, center + d * .46f, 1.6.dp.toPx())
+                    drawLine(shellInk, center + d * .34f, center + d * .46f, 1.6.dp.toPx())
                 }
             }
         }
     }
     val connected = usable.filter { it.percent != null }
+    // Isi tab naik sambil muncul setiap kali tab berganti.
+    val enter = remember(tab) { Animatable(0f) }
+    LaunchedEffect(enter) { enter.animateTo(1f, tween(260, easing = EaseOut)) }
+    Column(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(c.background).padding(top = 14.dp).graphicsLayer {
+        alpha = enter.value
+        translationY = (1f - enter.value) * 14.dp.toPx()
+    }) {
     if (blocked && tab in listOf(2, 4)) {
         Column(Modifier.weight(1f).padding(20.dp)) {
             Text("Sambungkan VPN untuk membuka Muse.", style = t.titleMedium)
@@ -131,27 +146,24 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
     } else if (tab == 4) {
         Tasks(connected, open)
     } else if (tab == 5) {
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp)) {
-            Text("Pengaturan", style = t.headlineSmall, fontWeight = FontWeight.Bold)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Tema gelap", Modifier.weight(1f))
-                Switch(dark, { toggle() })
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
+            Text("Pengaturan", Modifier.padding(6.dp, 4.dp, 6.dp, 14.dp), style = t.headlineSmall)
+            Section("Tema", 0) { ThemePicker(prefs, dark) }
+            Section("VPN", 1) { VpnSettings() }
+            Section("Chat", 2) {
+                AutoPipSetting(prefs)
+                AutoApproveSetting(prefs)
             }
-            HorizontalDivider()
-            VpnSettings()
-            HorizontalDivider()
-            AlertsSetting(prefs)
-            HorizontalDivider()
-            Backup(prefs, refreshed)
-            HorizontalDivider()
-            Text("Muse Workspace untuk Android", Modifier.padding(top = 20.dp), style = t.titleMedium)
-            UpdateSettings()
-            Text("Sesi akun disimpan di HP ini. Untuk keluar, buka menu akun di halaman Muse.",
-                Modifier.padding(top = 12.dp), style = t.bodyMedium)
+            Section("Notifikasi", 3) { AlertsSetting(prefs) }
+            Section("Cadangan", 4) { Backup(prefs, refreshed) }
+            Section("Muse Workspace untuk Android", 5) {
+                UpdateSettings()
+                Text("Sesi akun disimpan di HP ini. Untuk keluar, buka menu akun di halaman Muse.", style = t.bodyMedium)
+            }
         }
     } else {
         Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Akun", style = t.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Akun", style = t.headlineSmall)
             Text("  " + ids.size, Modifier.weight(1f), color = c.onSurfaceVariant)
             if (!blocked && usable.isNotEmpty()) IconButton(onClick = {
                 if (queue.isEmpty()) {
@@ -162,8 +174,7 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
                 if (updating == null) Icon(Icons.Default.Refresh, "Perbarui semua kuota")
                 else Icon(Icons.Default.Close, "Hentikan pembaruan")
             }
-            if (multi || ids.isEmpty()) Button({ if (blocked) showTab(5) else add() }, shape = RoundedCornerShape(9.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF205F50), contentColor = Color.White),
+            if (multi || ids.isEmpty()) Button({ if (blocked) showTab(5) else add() }, shape = corners.small,
                 contentPadding = PaddingValues(horizontal = 14.dp)) {
                 Icon(Icons.Default.Add, null, Modifier.size(20.dp))
                 Text(" Tambah")
@@ -183,13 +194,13 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
         }.sortedByDescending { if (sorted) it.percent ?: -1 else if (it.pinned) 1 else 0 }
         val state = rememberLazyListState()
         val recent = prefs.getString("last", null)
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state, contentPadding = PaddingValues(10.dp, 8.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state, contentPadding = PaddingValues(12.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (blocked) item {
                 TextButton({ showTab(5) }) { Text("VPN terputus · Atur koneksi", color = c.error) }
             }
             if (ids.size > 1 || query.isNotEmpty() || filter != 0) item {
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                    singleLine = true, shape = RoundedCornerShape(10.dp),
+                    singleLine = true, shape = corners.medium,
                     colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = c.surface, unfocusedBorderColor = c.outlineVariant),
                     leadingIcon = { Icon(Icons.Default.Search, null) },
                     trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Default.Close, "Hapus pencarian") } },
@@ -223,46 +234,101 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
                 Text(if (ids.isEmpty()) "Ketuk Tambah untuk masuk ke akun Muse pertama." else "Tidak ada akun yang cocok.",
                     Modifier.padding(16.dp), color = c.onSurfaceVariant)
             }
-            items(visible, key = { it.id }) { a ->
-                AccountRow(a, expanded == a.id, a in usable, updating == a.id, accent, recent == a.id, a.id in unread,
-                    { expanded = if (expanded == a.id) null else a.id },
-                    { queue = emptyList(); if (blocked) showTab(5) else open(a.id) },
-                    { name, tags, pinned ->
+            // Deretan wajah untuk loncat ke satu akun.
+            if (usable.size > 4 && query.isEmpty() && filter == 0) item(key = "wajah") {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    usable.forEach { a ->
+                        Column(Modifier.width(60.dp).clickable { if (blocked) showTab(5) else open(a.id) },
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(if (live[a.id]?.optBoolean("working") == true) Modifier.bob() else Modifier) {
+                                AccountAvatar(a, a.id in unread, 54.dp)
+                            }
+                            Text(a.name, style = t.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+            visible.forEach { a ->
+                val card = live[a.id]?.optJSONArray("approvals")?.optJSONObject(0) ?: return@forEach
+                item(key = "izin-" + a.id) {
+                    val title = card.optString("title")
+                    val buttons = card.optJSONArray("buttons")
+                    Surface(Modifier.animateItem().fillMaxWidth(), shape = corners.large, color = call, contentColor = onCall) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Box(Modifier.knock()) { AccountAvatar(a, size = 52.dp, around = call) }
+                                Column(Modifier.weight(1f)) {
+                                    Text(a.name + " menunggu Anda", style = t.titleMedium)
+                                    Text(title)
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                repeat(buttons?.length() ?: 0) { i ->
+                                    val label = buttons!!.getString(i)
+                                    if (i == 0) Button({ press(a.id, title, label) }, Modifier.weight(1f), shape = corners.small,
+                                        colors = ButtonDefaults.buttonColors(onCall, Color.White)) { Text(label) }
+                                    else OutlinedButton({ press(a.id, title, label) }, Modifier.weight(1f), shape = corners.small,
+                                        border = BorderStroke(1.dp, onCall), colors = ButtonDefaults.outlinedButtonColors(contentColor = onCall)) { Text(label) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            itemsIndexed(visible, key = { _, it -> it.id }) { index, a ->
+                Box(Modifier.animateItem().rise(index)) { AccountRow(
+                    last = live[a.id]?.optString("last").orEmpty(), working = live[a.id]?.optBoolean("working") == true,
+                    live = live[a.id]?.let {
+                        if (it.optJSONArray("approvals")?.length() ?: 0 > 0) "Menunggu Anda" else if (it.optBoolean("working")) "Sedang menulis" else null
+                    },
+                    a = a, expanded = expanded == a.id, enabled = a in usable, updating = updating == a.id, accent = accent,
+                    recent = recent == a.id, unread = a.id in unread,
+                    expand = { expanded = if (expanded == a.id) null else a.id },
+                    open = { queue = emptyList(); if (blocked) showTab(5) else open(a.id) },
+                    save = { name, tags, pinned ->
                         prefs.edit().putString(a.id, name).putString("tags-"+a.id, tags)
                             .putBoolean("pin-"+a.id, pinned).apply()
                         revision++
-                    }, all, updating == null, !blocked && a in usable && updating == null,
-                    { failed = 0; queue = listOf(a.id) },
-                    { prefs.affectedGroups(a.id) },
-                    {
+                    }, all = all, canDelete = updating == null, canRefresh = !blocked && a in usable && updating == null,
+                    refresh = { failed = 0; queue = listOf(a.id) },
+                    affected = { prefs.affectedGroups(a.id) },
+                    remove = {
                         prefs.removeAccount(a.id, drafts)
                         expanded = null
                         query = ""
                         filter = 0
                         failed = 0
                         refreshed()
-                    })
+                    }) }
             }
         }
-        HorizontalDivider(Modifier.padding(horizontal = 18.dp))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             if (best != null && usable.size > 1) OutlinedButton({ queue = emptyList(); if (blocked) showTab(5) else open(best.id) },
                 Modifier.weight(1f, fill = false), enabled = updating == null,
-                shape = RoundedCornerShape(9.dp), border = BorderStroke(1.dp, c.outlineVariant)) {
+                shape = corners.small, border = BorderStroke(1.dp, c.outlineVariant)) {
                 Text("ϟ  ", color = accent, style = t.titleLarge)
                 Text("Akun terbaik", color = c.onSurface)
             } else Spacer(Modifier.weight(1f))
             TextButton({ showTab(5) }) {
-                Text(MuseVpn.label, color = if (blocked) c.error else c.primary)
+                val lit = if (blocked) c.error else if (MuseVpn.active) c.primary else c.onSurfaceVariant
+                Box(Modifier.size(8.dp).background(lit, CircleShape))
+                Spacer(Modifier.width(6.dp))
+                Text(if (MuseVpn.active || blocked) MuseVpn.label else "Tanpa VPN", color = lit)
             }
         }
     }
-    Surface {
-        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp)) {
+        val slot = maxWidth / tabIcons.size
+        val at by animateDpAsState(slot * tab, spring(.72f, Spring.StiffnessMediumLow), label = "Tab")
+        // Penanda meluncur ke tab yang dibuka.
+        Box(Modifier.offset { IntOffset(at.roundToPx(), 0) }.width(slot).height(56.dp).background(Color.White.copy(alpha = .12f), corners.medium))
+        Row {
             listOf("Akun", "Chat", "Grup", "Skills", "Tugas", "Setelan").forEachIndexed { i, title ->
-                val ink = if (i == tab) accent else c.onSurfaceVariant
-                Column(Modifier.weight(1f).clickable(enabled = i != 1 || chatTarget != null) {
+                val ink = if (i == tab) Color.White else shellInk
+                Column(Modifier.weight(1f).height(56.dp).clip(corners.medium).clickable(enabled = i != 1 || chatTarget != null) {
                     if (i == 1 && chatTarget != null) {
                         queue = emptyList()
                         if (blocked) showTab(5) else open(chatTarget.id)
@@ -270,15 +336,15 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
                         queue = emptyList()
                         showTab(i)
                     }
-                }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                }.semantics { selected = i == tab }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     BadgedBox(badge = {
-                        if (i == 1 && unread.isNotEmpty()) Badge {
+                        if (i == 1 && unread.isNotEmpty()) Badge(containerColor = call, contentColor = onCall) {
                             Text(unread.size.toString(), Modifier.semantics { contentDescription = "${unread.size} akun belum dibaca" })
                         }
                     }) {
-                        Icon(listOf(Icons.AutoMirrored.Filled.List, Icons.Default.Email, Icons.Default.Person, Icons.Default.Star, Icons.Default.CheckCircle, Icons.Default.Settings)[i], null, tint = ink)
+                        Icon(tabIcons[i], null, Modifier.size(23.dp), tint = if (i == tab) call else shellInk)
                     }
-                    Text(title, style = t.labelSmall, color = ink)
+                    Text(title, Modifier.padding(top = 3.dp), style = t.labelSmall, color = ink, maxLines = 1)
                 }
             }
         }
@@ -302,28 +368,11 @@ private fun RefreshAccount(id: String, prefs: SharedPreferences, done: (Boolean)
 }
 
 @Composable
-fun AccountAvatar(a: Account, unread: Boolean = false) {
-    val c = MaterialTheme.colorScheme
-    val t = MaterialTheme.typography
-    val percent = a.percent
-    val palette = listOf(0xFFD5E8ED, 0xFFCDE6DA, 0xFFF7DCC6, 0xFFEED8E1, 0xFFF9E9BE)
-    Box {
-        Box(Modifier.size(42.dp).background(Color(palette[Math.floorMod(a.id.hashCode(), palette.size)]),
-            RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-            Text(a.name.split(Regex("\\s+")).take(2).joinToString("") { it.take(1) }.uppercase(),
-                color = Color(0xFF24423C), style = t.labelLarge, fontWeight = FontWeight.Bold)
-        }
-        if (percent != null) Box(Modifier.align(Alignment.BottomEnd).size(11.dp)
-            .background(Color(0xFF21A47E), CircleShape).border(2.dp, c.background, CircleShape))
-        if (unread) Badge(Modifier.align(Alignment.TopEnd).semantics { contentDescription = "Balasan belum dibaca" })
-    }
-}
-
-@Composable
 private fun AccountRow(a: Account, expanded: Boolean, enabled: Boolean, updating: Boolean,
     accent: Color, recent: Boolean, unread: Boolean, expand: () -> Unit, open: () -> Unit,
     save: (String, String, Boolean) -> Unit, all: List<Account>, canDelete: Boolean, canRefresh: Boolean,
-    refresh: () -> Unit, affected: () -> List<GroupChange>, remove: () -> Unit) {
+    refresh: () -> Unit, affected: () -> List<GroupChange>, remove: () -> Unit, live: String? = null,
+    last: String = "", working: Boolean = false) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     var menu by remember { mutableStateOf(false) }
@@ -335,46 +384,47 @@ private fun AccountRow(a: Account, expanded: Boolean, enabled: Boolean, updating
         percent < 20 -> accent
         else -> c.primary
     }
-    Column(Modifier.fillMaxWidth().padding(vertical = 2.dp).background(
-        if (recent || expanded || all.size == 1) c.primaryContainer else c.surface, RoundedCornerShape(12.dp))) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).clickable(enabled, onClick = open).padding(start = 12.dp, top = 16.dp, bottom = 16.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-            AccountAvatar(a, unread)
-                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                    Text(a.name, style = t.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) .97f else 1f, tween(130, easing = EaseOut), label = "Tekan")
+    val room = roomColor(a.id)
+    Surface(Modifier.fillMaxWidth().graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }, shape = RoundedCornerShape(24.dp)) { Column(Modifier.animateContentSize()) {
+        Row(Modifier.clickable(press, LocalIndication.current, enabled, onClick = open).heightIn(min = 108.dp).height(IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically) {
+            // Kamar berwarna milik akun ini.
+            Box(Modifier.width(106.dp).fillMaxHeight().background(room, RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
+                Box(if (updating || unread || working) Modifier.bob() else Modifier) { AccountAvatar(a, unread, 82.dp, room) }
+            }
+            Column(Modifier.weight(1f).padding(start = 14.dp, top = 12.dp, bottom = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(a.name, Modifier.weight(1f), style = t.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(when {
-                        !enabled -> "Perbarui WebView"
-                        updating -> "Memperbarui…"
-                        a.login -> "Perlu masuk"
-                        a.stale && percent != null -> "Kuota terakhir"
-                        percent != null && all.size == 1 -> a.tags.ifBlank { "Terhubung" }
-                        recent && percent != null -> "Lanjut chat"
-                        a.pinned -> "Disematkan"
-                        a.tags.isNotBlank() -> a.tags
-                        percent != null -> "Terhubung"
-                        else -> a.quota
-                    }, style = t.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Column(Modifier.clickable(onClickLabel = "Detail kuota", onClick = expand)
-                    .padding(vertical = 8.dp), horizontalAlignment = Alignment.End) {
-                    val label = when {
                         a.quota == "Tanpa batas" -> "∞"
                         percent == null -> "—"
                         else -> "$percent%"
-                    }
-                    Text(label, style = t.titleMedium, color = ink, fontWeight = FontWeight.Bold)
-                    Row(Modifier.padding(top = 3.dp).semantics {
+                    }, Modifier.clickable(onClickLabel = "Detail kuota", onClick = expand).padding(horizontal = 6.dp, vertical = 4.dp).semantics {
                         contentDescription = if (percent == null) "Kuota belum tersedia" else a.quota
-                    }, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        repeat(10) { n ->
-                            Box(Modifier.size(7.dp, 8.dp).background(c.onSurface.copy(alpha = .18f))) {
-                                if (percent != null) Box(Modifier.fillMaxHeight()
-                                    .fillMaxWidth(quotaPart(percent, n)).background(ink))
-                            }
-                        }
-                    }
+                    }, style = t.titleMedium, color = ink)
                 }
+                Text(when {
+                    !enabled -> "Perbarui WebView"
+                    updating -> "Memperbarui…"
+                    live != null -> live
+                    a.login -> "Perlu masuk"
+                    a.stale && percent != null -> "Kuota terakhir"
+                    recent && percent != null -> "Lanjut chat"
+                    a.pinned -> "Disematkan"
+                    a.tags.isNotBlank() -> a.tags
+                    percent != null -> "Siap"
+                    else -> a.quota
+                }, style = t.bodyMedium, fontWeight = FontWeight.SemiBold, color = if (a.login || live == "Menunggu Anda") accent else c.primary,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (working) Dots()
+                else if (last.isNotBlank()) Text(last, Modifier.padding(top = 3.dp), style = t.bodySmall, color = c.onSurfaceVariant,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Box {
                 IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Menu akun") }
@@ -390,14 +440,7 @@ private fun AccountRow(a: Account, expanded: Boolean, enabled: Boolean, updating
                 }
             }
         }
-        if (all.size == 1 && !expanded && percent != null) {
-            Row(Modifier.fillMaxWidth().padding(start = 62.dp, end = 12.dp, bottom = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                TextButton(expand) { Text("Detail kuota") }
-                Button(open, enabled = enabled, shape = RoundedCornerShape(10.dp)) { Text("Buka chat") }
-            }
-        }
-        if (expanded) Column(Modifier.padding(start = 64.dp, end = 14.dp, bottom = 14.dp)) {
+        if (expanded) Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
             val lines = buildList {
                 add(when {
                     a.login -> "Masuk ke Muse untuk melihat kuota."
@@ -415,7 +458,7 @@ private fun AccountRow(a: Account, expanded: Boolean, enabled: Boolean, updating
             Text(lines.joinToString("\n"), style = t.bodySmall)
             if (canRefresh) TextButton(refresh) { Text("Perbarui kuota") }
         }
-    }
+    } }
     if (deleting) {
         val groups = remember(a.id) { affected() }
         val lost = groups.filter { it.remaining.size < 2 }
@@ -452,4 +495,37 @@ private fun AccountRow(a: Account, expanded: Boolean, enabled: Boolean, updating
                 enabled = name.isNotBlank() && !duplicate) { Text("Simpan") } },
             dismissButton = { TextButton({ edit = false }) { Text("Batal") } })
     }
+}
+
+@Composable
+private fun AutoPipSetting(prefs: android.content.SharedPreferences) {
+    var on by remember { mutableStateOf(prefs.getBoolean("auto-pip", false)) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Jendela kecil saat keluar dari chat", Modifier.weight(1f))
+        Switch(on, {
+            on = it
+            prefs.edit().putBoolean("auto-pip", it).apply()
+        })
+    }
+}
+
+@Composable
+private fun AutoApproveSetting(prefs: android.content.SharedPreferences) {
+    var on by remember { mutableStateOf(prefs.getBoolean("auto-approve", false)) }
+    var warning by remember { mutableStateOf(false) }
+    fun set(value: Boolean) {
+        prefs.edit().putBoolean("auto-approve", value).apply()
+        on = value
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Setujui semua persetujuan Muse secara otomatis", Modifier.weight(1f))
+        Switch(on, { if (it) warning = true else set(false) })
+    }
+    Text("Hanya berlaku di halaman Muse yang sedang terbuka. Undangan Muse Network tidak ikut.",
+        style = MaterialTheme.typography.bodySmall)
+    if (warning) AlertDialog({ warning = false }, title = { Text("Setujui semua secara otomatis?") },
+        text = { Text("Muse bisa mengirim pesan dan berkas, menerima berkas dari kontak, serta memposting atau " +
+            "mengikuti di akun sosial tanpa Anda lihat dulu. Yang sudah terkirim atau terposting belum tentu bisa dibatalkan.") },
+        confirmButton = { Button({ set(true); warning = false }) { Text("Nyalakan") } },
+        dismissButton = { TextButton({ warning = false }) { Text("Batal") } })
 }

@@ -93,7 +93,7 @@ fun openArchive(input: InputStream, password: CharArray): Archive {
     require(names.size == accounts.size)
     val groups = List(count()) {
         val title = name()
-        val members = List(count().also { require(it in 2..3) }) { name() }
+        val members = List(count().also { require(it in 2..50) }) { name() }
         require(members.distinct().size == members.size && names.containsAll(members))
         SavedGroup(title, members)
     }

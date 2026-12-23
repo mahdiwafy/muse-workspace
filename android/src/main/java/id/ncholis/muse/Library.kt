@@ -25,16 +25,17 @@ fun SharedPreferences.saveEntry(entry: Entry) {
 }
 
 private val markdownHeading = Regex("^#{1,6}[ \\t]+(.+)$")
+private val promptFile = Regex("\\.(md|txt)$", RegexOption.IGNORE_CASE)
 private val closingHeading = Regex("[ \\t]+#+[ \\t]*$")
 
 internal fun parsePromptMarkdown(markdown: String, fileName: String?): Entry {
-    require(fileName == null || fileName.endsWith(".md", ignoreCase = true)) { "Pilih berkas .md." }
+    require(fileName == null || promptFile.containsMatchIn(fileName)) { "Pilih berkas .md atau .txt." }
     val body = markdown.removePrefix("\uFEFF")
     require(body.isNotBlank()) { "Berkas prompt kosong." }
     val firstLine = body.trimStart().lineSequence().first()
     val heading = markdownHeading.matchEntire(firstLine)?.groupValues?.get(1)
         ?.replace(closingHeading, "")?.trim().orEmpty()
-    val fileTitle = fileName?.dropLast(3)?.trim().orEmpty()
+    val fileTitle = fileName?.replace(promptFile, "")?.trim().orEmpty()
     val title = heading.ifBlank { fileTitle.ifBlank { "Prompt baru" } }
     val name = title.take(40).dropLastWhile { it.isHighSurrogate() }.trimEnd()
     return Entry(false, name, body)
@@ -44,7 +45,7 @@ internal fun parsePromptMarkdown(markdown: String, fileName: String?): Entry {
 fun parseSkill(markdown: String): Entry {
     val lines = markdown.removePrefix("\uFEFF").lines()
     val end = lines.drop(1).indexOf("---") + 1
-    require(lines.first() == "---" && end > 1) { "Bagian awal SKILL.md harus diapit dua baris ---." }
+    require(lines.first() == "---" && end > 1) { "Bagian awal berkas skill harus diapit dua baris ---." }
     fun field(key: String): String {
         val i = (1 until end).firstOrNull { lines[it].startsWith("$key:") } ?: return ""
         val raw = lines[i].substringAfter(':').trim()
@@ -56,7 +57,7 @@ fun parseSkill(markdown: String): Entry {
         return raw.removeSurrounding("'").replace("''", "'")
     }
     val name = field("name")
-    require(name.isNotBlank()) { "SKILL.md perlu kolom name." }
+    require(name.isNotBlank()) { "Berkas skill perlu kolom name." }
     return Entry(true, name, lines.drop(end + 1).joinToString("\n").trim(), field("description"))
 }
 

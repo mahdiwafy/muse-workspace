@@ -1,9 +1,10 @@
 .chat {
-  position: relative; background: var(--surface); overflow: hidden;
+  position: relative; overflow: hidden;
   grid-template: auto auto minmax(0, 1fr) auto auto / minmax(0, 1fr);
 }
-.chat header { min-height: 75px; gap: 12px; padding: 12px var(--pad); border-bottom: 1px solid var(--line); }
-.chat .identity h2 { display: block; font-size: 1.13rem; }
+.chat header { min-height: 76px; gap: 12px; padding: 12px var(--pad); border-bottom: 1px solid var(--line); }
+.chat .identity h2 { display: block; font-size: 1.25rem; }
+#chat-avatar .avatar { width: 46px; height: 46px; }
 #chat-avatar { flex: none; }
 .chat .meta { font-size: .86rem; }
 .chat .actions { gap: 7px; }
@@ -22,6 +23,7 @@
 .peer-summary .row { padding: 10px; border-radius: 10px; background: var(--tint); }
 #chat-status { grid-row: 3; align-self: end; justify-self: center; margin: 6px; padding: 4px 12px; background: var(--surface); border-radius: 8px; color: var(--accent); pointer-events: none; z-index: 1; }
 #chat-status:empty { display: none; }
+#chat-status button { pointer-events: auto; margin-left: 8px; }
 .notice { grid-row: 2; display: flex; align-items: center; gap: 10px; padding: 9px var(--pad); color: var(--warning); background: light-dark(#fff6e3,#372c1e); }
 .notice p { flex: 1; font-size: .93rem; }
 .notice button { color: inherit; background: transparent; border-color: currentColor; }
@@ -29,7 +31,7 @@
 #messages, #group-messages, #groups { grid-row: 3; overflow-y: auto; overscroll-behavior: contain; padding: 28px max(var(--pad), (100% - 820px) / 2); }
 #chat-status:not(:empty) ~ #messages { padding-bottom: 48px; }
 .msg { max-width: min(85%, 70ch); width: fit-content; overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.75; margin-bottom: 16px; font-size: 1.05rem; background: transparent; border-radius: 0; padding: 6px 0; }
-.msg.user { margin-left: auto; background: var(--well); color: var(--ink); border-radius: 18px; padding: 12px 18px; }
+.msg.user { margin-left: auto; background: var(--tint); color: var(--ink); border-radius: 20px 20px 6px 20px; padding: 12px 18px; }
 .said { margin-bottom: 16px; }
 .member { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; }
 .member .msg { background: var(--tint); border-radius: 4px 18px 18px 18px; padding: 10px 16px; }
@@ -38,17 +40,17 @@
 #group-members {
   grid-row: 3; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: minmax(275px, 1fr); gap: 12px; padding: 14px var(--pad);
-  min-height: 0; overflow: auto; overscroll-behavior: contain; background: var(--page);
+  min-height: 0; overflow: auto; overscroll-behavior: contain;
 }
 .group-tile {
   display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
   min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--line);
-  border-radius: 14px; background: var(--surface);
+  border-radius: 20px; background: var(--surface);
 }
 .group-tile > header { min-height: 57px; padding: 9px 12px; gap: 8px; flex-wrap: nowrap; }
 .group-tile-member { min-width: 0; display: flex; align-items: center; gap: 9px; }
 .group-tile-member > div:last-child { min-width: 0; }
-.group-tile-member .avatar { width: 31px; height: 31px; border-radius: 8px; font-size: .82rem; }
+.group-tile-member .avatar { width: 31px; height: 31px; font-size: .82rem; }
 .group-tile-member :is(h3, .meta) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .group-tile-member h3 { font-size: .94rem; }
 .group-tile-member .meta { font-size: .76rem; }
@@ -116,13 +118,13 @@
 @media (pointer: coarse) { #type { display: block; } }
 [data-mode=asli] :is(#messages, #main-chat, #new-chat), [data-mode=teks] :is(#live, #with-skill) { display: none; }
 [data-mode=asli] #composer:not(.open) { display: none; }
-.prompts { grid-row: 4; flex-wrap: nowrap; overflow-x: auto; padding: 10px max(var(--pad), (100% - 820px) / 2); }
+.prompts { grid-row: 4; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 10px max(var(--pad), (100% - 820px) / 2); }
 .prompts::before { content: "Prompt"; color: var(--muted); font-size: .85rem; font-weight: 650; padding-right: 4px; }
 [data-mode=asli] .prompts { border-top: 1px solid var(--line); }
 #composer, #group-composer {
   position: relative; grid-row: 5; display: grid; grid-template-columns: minmax(0, 1fr) auto;
   width: min(calc(100% - 2 * var(--pad)), 820px); justify-self: center; margin: 4px 0 24px; gap: 4px 8px; padding: 10px 12px;
-  border: 1px solid var(--line); border-radius: 16px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 24px; background: var(--surface);
 }
 #composer:focus-within, #group-composer:focus-within { border-color: var(--accent); }
 #skill, #group-skill { grid-column: 1 / -1; min-height: 30px; padding: 4px 8px; font-size: .86rem; width: auto; justify-self: start; max-width: 100%; color: var(--soft); background: var(--well); border: none; }
@@ -134,7 +136,6 @@
 #smart-progress { flex: 1 1 180px; overflow-wrap: anywhere; }
 #smart-mode { width: auto; }
 #network-input { grid-column: 1 / -1; resize: vertical; max-height: 20dvh; }
-#group-send.pick-peer { width: auto; padding-inline: 12px; border-radius: 12px; }
 #group-to { grid-column: 1 / -1; color: var(--muted); font-size: .86rem; }
 .said .to { text-align: right; }
 .slash { position: absolute; bottom: 100%; left: 0; right: 0; max-height: 28dvh; overflow-y: auto; margin-bottom: 5px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); z-index: 2; }
@@ -142,23 +143,28 @@
 .slash li[aria-selected=true] { background: var(--tint); }
 #groups {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
-  gap: 18px; align-content: start; padding: 24px var(--pad); background: var(--page);
+  gap: 18px; align-content: start; padding: 24px var(--pad);
 }
 #groups button {
   display: flex; flex-direction: column; align-items: stretch; justify-content: start; gap: 7px;
   width: 100%; height: 100%; padding: 20px; text-align: left; white-space: normal;
-  overflow-wrap: anywhere; border-radius: 18px; background: var(--surface);
+  overflow-wrap: anywhere; border: 0; border-radius: 26px; background: var(--surface);
 }
-#groups button:is(:hover, :focus-visible), .group-tile.working { border-color: var(--accent); }
-#groups b { font-size: 1.22rem; letter-spacing: -.02em; color: var(--ink); }
+.group-tile.working { border-color: var(--accent); }
+#groups b { font-size: 1.45rem; line-height: 1.2; letter-spacing: -.03em; color: var(--ink); }
 #groups .meta { font-weight: 400; line-height: 1.45; }
 .team-mode, .team-person { display: flex; align-items: center; gap: 9px; }
 .team-mode { color: var(--accent); font-size: .86rem; margin-bottom: 8px; }
 .team-mode .meta, .team-person .meta { margin-left: auto; }
-.team-roster { margin-top: 9px; padding-top: 14px; border-top: 1px solid var(--line); display: grid; gap: 10px; }
-.team-person .avatar { width: 30px; height: 30px; font-size: .75rem; border-radius: 50%; }
-.team-person-name, .team-person .meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.team-person .meta { max-width: 48%; }
+/* Wajah anggota berdiri berdampingan; ketua paling depan. */
+.team-faces { display: flex; align-items: flex-end; margin: 0 -20px 14px; padding: 22px 20px 0; min-height: 112px; border-radius: 26px; background: var(--room); }
+#groups button { padding-top: 0; }
+.team-faces .avatar { width: 64px; height: 64px; margin: 0 -10px 14px 0; font-size: 1.1rem; outline: 4px solid var(--room); transition: translate .3s var(--spring); }
+.team-faces .avatar:first-child { width: 82px; height: 82px; z-index: 1; }
+.team-faces .more-faces { margin: 0 0 30px 20px; font-weight: 800; color: var(--ink); }
+#groups button:hover .avatar { translate: 0 -6px; }
+#groups button:hover .avatar:nth-child(2n) { translate: 0 -10px; }
+.team-names { font-size: .9rem; }
 .team-empty { grid-column: 1/-1; display: grid; justify-items: center; gap: 12px; padding: 10vh 12px; text-align: center; }
 .team-empty p { max-width: 48ch; line-height: 1.6; color: var(--muted); }
 .team-empty .icon, .group-muse-placeholder .icon { width: 36px; height: 36px; color: var(--accent); }
@@ -170,10 +176,7 @@
 [data-view=grup] > header { flex-wrap: wrap; }
 #group-name { overflow-wrap: anywhere; }
 #group-meta { overflow-wrap: anywhere; }
-/* Daftar akun berbagi ruang dengan percakapan pribadi. */
 @media (min-width: 860px) {
-  [data-tab=grup] .app:has(#group-composer:not([hidden])) { grid-template-columns: 82px 0 minmax(0, 1fr); }
-  [data-tab=grup] .app:has(#group-composer:not([hidden])) :is(.tank, .brand) { display: none; }
   [data-view=grup] > header { flex-wrap: wrap; }
   [data-view=grup] > header > div { flex-basis: 155px; }
 }
@@ -204,57 +207,88 @@
   [data-view=grup] header .meta { max-height: 53px; overflow: auto; }
 }
 
-:is(#group-network, #group-workspace)[aria-pressed=true] { background: var(--tint); color: var(--accent); border-color: var(--accent); }
-#connection-map {
-  grid-area: 3 / 1; overflow: auto; min-height: 0; container-type: inline-size;
-  padding: 24px max(var(--pad), (100% - 920px) / 2); background: var(--page);
-}
-#connection-map > p { margin: 6px 0 20px; }
-.map-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; margin-bottom: 24px; }
-.map-source, .map-contact {
-  background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px;
-  display: grid; gap: 10px; overflow-wrap: anywhere; white-space: normal; min-width: 0;
-}
-.map-source { background: var(--tint); }
-.map-source .row { flex-wrap: wrap; gap: 8px; }
-.map-row small { color: var(--muted); display: block; margin-top: 6px; font-weight: 400; }
-.map-targets { display: grid; padding-left: 74px; gap: 12px; }
-.map-targets > p { line-height: 1.5; }
-.map-contact { position: relative; grid-template-columns: auto minmax(0, 1fr); align-items: center; text-align: left; }
-.map-contact .icon { color: var(--accent); }
-.map-contact::before, .map-contact::after { content: ""; position: absolute; pointer-events: none; }
-.map-contact::before { right: 100%; width: 37px; height: 2px; background: var(--accent); }
-.map-targets:has(.map-contact) { background: linear-gradient(var(--accent),var(--accent)) left center / 38px 2px no-repeat; }
-.map-contact::after { right: calc(100% + 36px); top: -8px; bottom: -8px; width: 2px; background: var(--accent); }
-.map-contact:first-child::after { top: 50%; }
-.map-contact:last-child::after { bottom: 50%; }
-.map-contact:only-child::after { top: calc(50% - 5px); width: 10px; height: 10px; right: calc(100% + 32px); border-radius: 50%; }
-@container (max-width: 560px) {
-  .map-row { grid-template-columns: minmax(0, 1fr); }
-  .map-targets, .map-targets:has(.map-contact) { padding: 14px 0 0 38px; background: none; }
-  .map-contact:first-child::after { top: -16px; }
-  .map-contact:only-child::after { width: 2px; height: auto; right: calc(100% + 36px); }
-}
-
-#peer-target { grid-column: 1/-1; flex-wrap: wrap; gap: 8px; font-size: .88rem; }
-#peer-label { flex: 1; overflow-wrap: anywhere; }
-.map-contact[aria-pressed=true] { border-color: var(--accent); background: var(--tint); }
-.map-contact::before { top: calc(50% - 1px); }
-.map-pulse { display: none; }
-@media (prefers-reduced-motion: no-preference) {
-  .map-pulse {
-    display: block; position: absolute; z-index: 1; pointer-events: none;
-    top: calc(50% - 4px); right: 100%; width: 8px; height: 8px; border-radius: 50%;
-    background: var(--accent); box-shadow: 0 0 0 3px var(--tint);
-    animation: peer-flow 2s ease-in-out infinite;
-  }
-  .map-contact:only-child .map-pulse { --distance: -66px; }
-  @container (max-width: 560px) {
-    .map-contact:only-child .map-pulse { --distance: -32px; }
+/* Ruang chat Muse Network: bilah koneksi ketua ke kontak, lalu gelembung percakapan. */
+#connection-map { grid-area: 2 / 1; min-width: 0; overflow-y: auto; border-bottom: 1px solid var(--line); }
+#connection-map.open:not([hidden]) { grid-row: 2 / 5; }
+#connection-map.open:not([hidden]) ~ :is(#group-messages, #group-prompts) { display: none; }
+.peer-self { display: flex; align-items: center; gap: 8px; }
+.peer-line { position: relative; flex: 0 0 48px; height: 2px; background: var(--accent); }
+.peer-chips { flex: 1 1 140px; display: flex; flex-wrap: wrap; gap: 6px; }
+.peer-chip { border-radius: 99px; overflow-wrap: anywhere; }
+.peer-chip[aria-pressed=true] { background: var(--tint); color: var(--accent); border-color: var(--accent); }
+:root[data-motion=on] {
+  .peer-line::after {
+    content: ""; position: absolute; top: -3px; left: -4px; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 0 3px var(--tint); animation: peer-flow 2s ease-in-out infinite;
   }
 }
+.peer-msg { width: fit-content; max-width: min(80%, 62ch); padding: 10px 15px 7px; background: var(--surface); border: 1px solid transparent; border-radius: 6px 20px 20px 20px; }
+.peer-msg.mine { margin-left: auto; background: var(--tint); border-color: transparent; border-radius: 20px 6px 20px 20px; }
+.peer-msg b { display: block; font-size: .85rem; color: var(--accent); }
+.peer-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+.peer-msg time { display: block; text-align: right; font-size: .75rem; color: var(--muted); }
+.peer-msg.wait { opacity: .7; }
 @keyframes peer-flow {
-  0% { transform: translateX(var(--distance, -32px)); opacity: 0; }
+  0% { transform: translateX(0); opacity: 0; }
   20%, 75% { opacity: 1; }
-  100% { transform: translateX(0); opacity: 0; }
+  100% { transform: translateX(48px); opacity: 0; }
+}
+.peer-row { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 10px; }
+.peer-row.mine { flex-direction: row-reverse; }
+.peer-row > .avatar { width: 32px; height: 32px; border-radius: 50%; font-size: .75rem; }
+.peer-row > .avatar i { display: none; }
+.peer-row > .peer-msg { min-width: 0; }
+.peer-row.mine > .peer-msg { margin-left: 0; }
+.peer-chip .avatar { width: 22px; height: 22px; border-radius: 50%; font-size: .62rem; }
+.peer-chip { display: inline-flex; align-items: center; gap: 6px; }
+.peer-file { display: grid; gap: 6px; justify-items: start; height: auto; margin: 4px 0; padding: 8px; text-align: left; max-width: 100%; }
+.peer-file img { display: block; max-width: min(280px, 100%); max-height: 240px; border-radius: 8px; }
+.peer-file span { display: flex; gap: 6px; align-items: center; overflow-wrap: anywhere; }
+.peer-file .icon { width: 16px; height: 16px; flex: none; }
+.peer-msg.action { border-color: var(--accent); }
+.peer-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
+#group-composer.attachable { grid-template-columns: auto minmax(0, 1fr) auto; }
+#group-attach { align-self: end; width: 40px; height: 40px; padding: 0; border-radius: 50%; }
+#group-files { grid-column: 1 / -1; }
+.team-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px var(--pad); }
+.team-to { flex: 1 1 140px; display: flex; align-items: center; gap: 4px; min-width: 0; font-weight: 650; overflow-wrap: anywhere; }
+.team-summary .avatar, .team-row > .avatar { width: 32px; height: 32px; border-radius: 50%; font-size: .75rem; }
+.team-summary .avatar i { display: none; }
+.team-to .avatar { width: 26px; height: 26px; font-size: .65rem; }
+.with-team .team-to > :last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.with-team .team-summary .peer-line { flex-basis: 20px; }
+.team-panel { display: grid; gap: 6px; padding: 0 var(--pad) 12px; }
+.team-list { list-style: none; }
+/* Garis dari ketua ke tiap anggota: utuh bila sudah terhubung, putus-putus bila belum. */
+.team-row { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-left: 15px; padding: 4px 0 4px 28px; }
+.team-row::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; border-left: 2px solid var(--line); }
+.team-row:last-child::before { bottom: auto; height: 20px; }
+.team-row::after { content: ""; position: absolute; left: 0; top: 20px; width: 22px; border-top: 2px dashed var(--muted); }
+.team-row.linked::after { border-top: 2px solid var(--accent); }
+.team-who { flex: 1 1 160px; display: grid; min-width: 0; }
+.team-who span { overflow-wrap: anywhere; }
+.team-do { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.team-do select { width: auto; max-width: 100%; }
+.team-steps { flex-basis: 100%; display: grid; gap: 8px; margin: 0; padding: 10px 14px 10px 32px; border-radius: 12px; background: var(--well); }
+.team-steps li::marker { font-weight: 750; color: var(--accent); }
+.team-steps li > div { display: inline-block; vertical-align: middle; max-width: 46ch; margin-right: 10px; }
+.team-invite, .team-manual { flex-basis: 100%; display: grid; gap: 8px; padding: 10px 14px; border-radius: 12px; background: var(--well); }
+.team-invite p { white-space: pre-line; overflow-wrap: anywhere; }
+.team-manual { padding: 0; background: none; }
+.team-more { display: flex; flex-wrap: wrap; gap: 8px; }
+
+#group-filter { width: auto; }
+@media (min-width: 1260px) {
+  /* Delapan anggota ke atas: kisi ringkas. */
+  #group-members:has(> :nth-child(8)) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  #group-members:has(> :nth-child(8)) > * { grid-column: auto; }
+}
+@media (min-width: 860px) {
+  #group-members.focus { grid-template-columns: minmax(0, 1fr) 240px; grid-auto-rows: minmax(64px, auto); align-content: start; }
+  #group-members.focus > * { grid-column: 2; grid-row: auto; grid-template-rows: auto; }
+  #group-members.focus > * > :not(header) { display: none; }
+  /* Panel kecil hanya menyisakan nama dan Perbesar. */
+  #group-members.focus > :not(.big) header > button:not(:last-child) { display: none; }
+  #group-members.focus > .big { grid-column: 1; grid-row: 1 / span 12; grid-template-rows: auto auto minmax(420px, 1fr); }
+  #group-members.focus > .big > :not(header):not([hidden]) { display: block; }
 }

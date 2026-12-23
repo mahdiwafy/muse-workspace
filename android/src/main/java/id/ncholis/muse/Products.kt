@@ -126,17 +126,16 @@ fun Products() {
                 style = MaterialTheme.typography.bodySmall)
         }
         items(products) { p ->
-            val dark = MaterialTheme.colorScheme.background.luminance() < .5f
-            val muted = if (p.fresh) Color(0xFFFFE6D6) else if (dark) Color(0xFFA7ADA5) else Color(0xFF676B64)
-            Surface(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
-                color = if (p.fresh) Color(0xFFA83A16) else if (dark) Color(0xFF2B2E2B) else Color(0xFFEFEFEB),
+            val muted = if (p.fresh) Color(0xFFFFE6D6) else MaterialTheme.colorScheme.onSurfaceVariant
+            Surface(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth(),
+                color = if (p.fresh) Color(0xFFA83A16) else MaterialTheme.colorScheme.surface,
                 contentColor = if (p.fresh) Color.White else MaterialTheme.colorScheme.onSurface) {
                 BoxWithConstraints {
                     val flame = p.fresh && maxWidth >= 280.dp
                     if (flame) Image(painterResource(R.drawable.flame), null,
                         Modifier.align(Alignment.BottomEnd).offset((-14).dp, 6.dp).height(124.dp))
                     Column(Modifier.padding(22.dp)) {
-                        Text(p.name, style = if (p.fresh) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
+                        Text(p.name, style = if (p.fresh) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.ExtraBold)
                         if (p.details.isNotBlank()) Text(p.details, Modifier.padding(top = 8.dp, end = if (flame) 92.dp else 0.dp), color = muted)
                         Column(Modifier.padding(end = if (flame) 90.dp else 0.dp)) {

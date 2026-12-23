@@ -90,6 +90,17 @@
       </div>
     </aside>
 
+    <div id="team-resize" role="separator" aria-orientation="vertical" aria-label="Lebar panel grup" tabindex="0" title="Tarik untuk melebarkan"></div>
+    <section class="board" data-view="papan" aria-label="Papan akun">
+      <header>
+        <div><h2 id="board-title">Akun</h2><p id="board-sub"></p></div>
+        <button id="board-refresh" class="bare" data-icon="refresh" title="Perbarui semua kuota" aria-label="Perbarui semua kuota"></button>
+        <button id="board-best" data-icon="bolt">Pakai akun terbaik</button>
+        <button class="primary" id="board-add" data-icon="plus">Tambah akun</button>
+      </header>
+      <ul id="stations"></ul>
+    </section>
+
     <section class="chat" data-view="chat" aria-label="Chat">
       <header id="chat-head">
         <div class="identity">
@@ -135,9 +146,10 @@
       <header>
         <div><h2 id="group-name"></h2><p class="meta" id="group-meta"></p></div>
         <button id="all-groups" data-icon="prev">Semua grup</button>
-        <button id="group-workspace" type="button" hidden>Workspace</button>
-        <button id="group-network" type="button" hidden>Muse Network</button>
-        <button id="group-layout" type="button" hidden>Percakapan</button>
+        <button id="group-source" type="button" hidden>Tampilan Muse</button>
+<button id="group-layout" type="button" hidden>Percakapan</button>
+        <button id="group-more" type="button" hidden></button>
+        <select id="group-filter" aria-label="Saring anggota" hidden><option value="all">Semua anggota</option><option value="waiting">Menunggu Anda</option><option value="working">Sedang bekerja</option></select>
         <button id="group-discuss" data-icon="chat" title="Aktif setelah ada jawaban" hidden disabled>Diskusikan</button>
         <button id="edit-group" data-icon="settings">Atur</button>
         <button class="primary" id="add-group" data-icon="plus">Buat grup</button>
@@ -148,20 +160,19 @@
         <progress id="smart-meter" aria-label="Progres putaran" hidden></progress>
         <button type="button" class="primary" id="smart-final" hidden>Hasil akhir</button>
       </div>
-      <section id="connection-map" aria-label="Peta koneksi Muse" hidden></section>
+      <div id="connection-map" role="group" aria-label="Koneksi grup Muse" hidden></div>
       <ul id="groups"></ul>
       <div id="group-members" role="group" aria-label="Panel anggota grup" hidden></div>
       <div class="chips prompts" id="group-prompts" role="group" aria-label="Prompt cepat"></div>
       <div id="group-messages" role="log" aria-label="Percakapan grup" tabindex="0"></div>
       <form id="group-composer">
-        <div id="peer-target" class="row" hidden>
-          <strong id="peer-label"></strong>
-          <button type="button" id="peer-open">Buka di Muse ↗</button>
-        </div>
         <label class="sr" for="group-skill">Skill</label>
         <textarea id="network-input" rows="2" maxlength="12000" aria-label="Masukan Muse Network untuk dibagikan ke anggota" placeholder="Tempel masukan Muse Network yang boleh dibagikan ke anggota" hidden></textarea>
         <select id="group-skill"></select>
         <div class="chips" id="group-to" role="group" aria-label="Anggota yang diminta menjawab"></div>
+        <div class="chips" id="group-files" role="group" aria-label="Lampiran yang akan dikirim" hidden></div>
+        <input type="file" id="group-file" multiple hidden>
+        <button type="button" id="group-attach" data-icon="attach" aria-label="Lampirkan berkas" title="Lampirkan berkas" hidden></button>
         <label class="sr" for="group-text">Pesan ke grup</label>
         <textarea id="group-text" rows="1" placeholder="Tulis pesan, @ untuk memilih"></textarea>
         <button class="primary" id="group-send" data-icon="send" aria-label="Kirim" title="Kirim"></button>
@@ -180,16 +191,16 @@
       <header>
         <h2>Skills</h2>
         <button id="scan-skills">Pindai folder</button>
-        <button id="import-skill">Impor SKILL.md</button>
+        <button id="import-skill">Impor .md / .txt</button>
         <button class="primary" id="add-skill" data-icon="plus">Buat skill</button>
-        <input type="file" id="skill-file" accept=".md,text/markdown" multiple hidden>
+        <input type="file" id="skill-file" accept=".md,.txt,text/markdown,text/plain" multiple hidden>
       </header>
       <ul id="skills"></ul>
       <header>
         <h2>Prompt cepat</h2>
-        <button id="import-prompt">Impor .md</button>
+        <button id="import-prompt">Impor .md / .txt</button>
         <button class="primary" id="add-prompt" data-icon="plus">Buat prompt</button>
-        <input type="file" id="prompt-file" accept=".md,text/markdown" hidden>
+        <input type="file" id="prompt-file" accept=".md,.txt,text/markdown,text/plain" hidden>
       </header>
       <ul id="prompt-list"></ul>
     </section>
@@ -208,16 +219,34 @@
       <section class="setting">
         <h3>Tema</h3>
         <label class="sr" for="theme">Tema</label>
-        <select id="theme">
+        <div id="theme-picks" role="group" aria-label="Tema"></div>
+        <select id="theme" hidden>
           <option value="light dark">Ikuti sistem</option>
           <option value="light">Terang</option>
           <option value="dark">Gelap</option>
+          <option value="nila">Nila (gelap)</option>
+          <option value="meja">Meja (terang)</option>
         </select>
+      </section>
+      <section class="setting">
+        <h3>Animasi</h3>
+        <label class="sr" for="motion">Animasi</label>
+        <select id="motion">
+          <option value="system">Ikuti Windows</option>
+          <option value="on">Nyala</option>
+          <option value="off">Mati</option>
+        </select>
+        <p id="motion-note"></p>
       </section>
       <section class="setting">
         <h3>Notifikasi</h3>
         <label class="check"><input type="checkbox" id="notify"> Beri tahu di laptop saat Muse membalas atau menunggu persetujuan</label>
         <p>Paling banyak tiga akun dipantau sekaligus. Akun yang disematkan didahulukan.</p>
+      </section>
+      <section class="setting">
+        <h3>Persetujuan</h3>
+        <label class="check"><input type="checkbox" id="auto-approve"> Setujui semua persetujuan Muse secara otomatis</label>
+        <p>Muse bertindak tanpa menunggu Anda. Hanya berlaku di halaman Muse yang sedang terbuka. Undangan Muse Network tidak ikut.</p>
       </section>
       <section class="setting">
         <h3>Versi aplikasi</h3>

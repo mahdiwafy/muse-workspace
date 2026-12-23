@@ -13,6 +13,7 @@ async function load() {
   renderTasks();
   renderUpdate();
   select(current);
+  showBoardTeam();
   refreshUnread();
   loadProducts();
   checkUpdate();

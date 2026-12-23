@@ -1,6 +1,6 @@
 /* Produk baru berwarna bara, lalu mendingin menjadi kartu biasa setelah 14 hari. */
 #products { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 10px; border: 0; }
-#products li { position: relative; align-items: stretch; padding: 22px; border: 0; border-radius: 14px; background: var(--well); overflow: hidden; }
+#products li { position: relative; align-items: stretch; padding: 22px; border-radius: 22px; background: var(--surface); overflow: hidden; }
 #products li > div { display: flex; flex-direction: column; align-items: flex-start; padding: 0; }
 #products h3 { font-size: 1.2rem; text-wrap: balance; }
 #products p { margin: 8px 0 0; max-width: 52ch; }
@@ -8,14 +8,14 @@
 #products .button { margin-top: auto; }
 #products .blank { display: block; background: none; }
 
-#products .hot { grid-column: 1 / -1; padding: 30px 190px 28px 30px; background: #a83a16; color: #fff; }
-#products .hot h3 { font-size: clamp(1.6rem, 1.1rem + 2vw, 2.4rem); font-weight: 780; line-height: 1.12; letter-spacing: -.035em; }
+#products .hot { padding: 24px 128px 22px 24px; background: #a83a16; color: #fff; }
+#products .hot h3 { font-size: 1.5rem; line-height: 1.15; letter-spacing: -.035em; }
 #products .hot :is(p, .kind) { color: #ffe6d6; }
 #products .hot .button { min-height: 44px; padding: 0 20px; border-color: transparent; background: #fff; color: #7d270b; }
 #products .hot .button:hover { background: #ffe6d6; }
 #products .hot :focus-visible { outline-color: #fff; }
 
-.flame { position: absolute; right: 26px; bottom: -6px; height: min(88%, 190px); pointer-events: none; }
+.flame { position: absolute; right: 16px; bottom: -6px; height: min(80%, 138px); pointer-events: none; }
 .flame path { transform-origin: 50% 100%; transform-box: fill-box; animation: flicker 1s ease-in-out 5 alternate; }
 .flame path:nth-child(1) { fill: #e9632b; }
 .flame path:nth-child(2) { fill: #ff9d45; animation-duration: .72s; animation-iteration-count: 7; }
@@ -25,15 +25,13 @@
 @keyframes flicker { 40% { transform: scale(.95, 1.06) skewX(3deg); } 70% { transform: scale(1.04, .94) skewX(-3deg); } }
 @keyframes flicker-again { 40% { transform: scale(.95, 1.06) skewX(3deg); } 70% { transform: scale(1.04, .94) skewX(-3deg); } }
 @media (max-width: 650px) {
-  #products .hot { padding: 24px 22px 22px; }
   #products .hot .kind { max-width: 60%; }
-  .flame { right: 14px; height: 124px; }
 }
-@media (prefers-reduced-motion: reduce) { .flame path { animation: none !important; } }
+:root[data-motion=off] .flame path { animation: none !important; }
 
 #skills-new { position: absolute; right: 12px; top: 2px; width: 16px; height: 20px; }
 #skills-new .flame { right: 0; bottom: 0; height: 100%; }
-#update { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; position: relative; padding: 12px 14px; border-radius: 10px; background: var(--tint); }
+#update { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; position: relative; padding: 12px 14px; border-radius: 16px; background: var(--tint); }
 #update p { flex: 1 1 100%; padding-right: 26px; font-size: .92rem; color: var(--soft); }
 #update b { display: block; color: var(--ink); }
 #update .bare { position: absolute; top: 4px; right: 4px; width: 34px; min-height: 34px; }

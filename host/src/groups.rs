@@ -370,9 +370,27 @@ async fn ask<E: Engine>(app: &App<E>, round: &Round, seat: &Seat, follow: Option
     let _turn = app.group_turns.acquire().await.ok()?;
     set(app, group_id, message_id, ReplyStatus::Answering, None);
     let turn = turn(app, round, seat, follow)?;
-    let result = app.engine.ask(&seat.account_id, group_id, &turn.text, &turn.fresh).await;
+    // Satu obrolan sampingan persisten per grup+akun: penanda lama dibuka lagi, bukan buat baru.
+    let key = format!("{group_id}|{}", seat.account_id);
+    let saved = app.data.lock().unwrap().group_chats.get(&key).map(|c| crate::engine::Message {
+        id: c.anchor_id.clone(),
+        role: "user".into(),
+        text: c.anchor_text.clone(),
+    });
+    let result = app.engine.ask(&seat.account_id, group_id, &turn.text, &turn.fresh, saved).await;
     match app.note_login(&seat.account_id, result) {
-        Ok(answer) => Some(answered(app, round, seat, &turn, answer)),
+        Ok((answer, anchor)) => {
+            if let Some(anchor) = anchor {
+                let _ = app.update(|d| {
+                    d.group_chats.insert(
+                        key.clone(),
+                        muse_core::model::GroupChat { anchor_id: anchor.id, anchor_text: anchor.text },
+                    );
+                    Ok(())
+                });
+            }
+            Some(answered(app, round, seat, &turn, answer))
+        }
         Err(failure) => {
             set(app, group_id, message_id, ReplyStatus::Failed, Some(failure.1));
             None

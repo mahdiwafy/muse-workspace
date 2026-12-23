@@ -45,7 +45,8 @@
     // Tombol berhenti di tempat lain milik tugas latar belakang, bukan balasan yang sedang ditulis.
     working: Boolean([...document.querySelectorAll('[data-testid="hatch-composer-stop-button"]')].some(visible) ||
       [...log.querySelectorAll('[data-message-item]')].at(-1)?.querySelector('[aria-busy="true"]')),
-    pendingApproval: button(/^(allow|approve|izinkan|setujui)\b/i),
+    pendingApproval: button(/^(allow|approve|izinkan|setujui)\b/i) ||
+      Boolean(document.querySelector('[data-testid="hatch-inline-approval-card"]')),
     messages: messages.slice(-__LIMIT__),
   });
 })()

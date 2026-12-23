@@ -4,6 +4,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PolicyTest {
+    @Test fun taskDays() {
+        fun day(next: String, paused: Boolean = false) = dayLabel(Scheduled("t", next, "", paused))
+        assertEquals("Besok", day("Tomorrow 13.15"))
+        assertEquals("Sabtu", day("Sat 9.03"))
+        assertEquals("Lainnya", day(""))
+        assertEquals("Dijeda", day("Sat 9.03", paused = true))
+    }
+
     @Test fun catatanVersiHanyaMemuatVersiAndroidYangDipasang() {
         val changelog = """
             ## [0.4.0] - 2026-12-21
@@ -42,17 +50,14 @@ class PolicyTest {
         assertEquals("Ringkas dokumen", prompt.name)
         assertEquals(markdown, prompt.body)
         assertEquals("Daftar ide", parsePromptMarkdown("Tulis lima ide.", "Daftar ide.MD").name)
+        assertEquals("Daftar ide", parsePromptMarkdown("Tulis lima ide.", "Daftar ide.txt").name)
         assertTrue(runCatching { parsePromptMarkdown("  \n", "kosong.md") }.isFailure)
         assertTrue(runCatching { parsePromptMarkdown("Isi", "dokumen.pdf") }.isFailure)
     }
 
-    @Test fun sepuluhKotakKuota() {
-        for (n in 0..100) {
-            val parts = List(10) { quotaPart(n, it) }
-            assertEquals(n.toFloat(), parts.sum() * 10f, .001f)
-            assertTrue(parts.all { it in 0f..1f })
-        }
-        assertEquals(.2f, quotaPart(82, 8), .001f)
+    @Test fun ikonTabTerbaca() {
+        assertEquals(6, tabIcons.size)
+        assertTrue(tabIcons.all { (it.root[0] as androidx.compose.ui.graphics.vector.VectorPath).pathData.size > 4 })
     }
 
     @Test fun hapusDrafSatuAkun() {
@@ -65,55 +70,12 @@ class PolicyTest {
         assertNull(drafts.pending)
         assertEquals("Dua", drafts.read("B", "1"))
     }
-    @Test fun smartGroupFlow() = kotlinx.coroutines.runBlocking {
-        val calls = mutableListOf<Pair<String, String>>()
-        val team = listOf("A", "B", "C")
-        assertTrue(runGroup(Mode.TeamLeader, team, "Tanya", role = { if (it == "B") "Peneliti" else "" }) { id, prompt ->
-            calls.add(id to prompt)
-            "Hasil $id"
-        })
-        assertEquals(team + "A", calls.map { it.first })
-        assertTrue(calls[1].second.contains("Peneliti") && calls[1].second.contains("> Hasil A"))
-        assertTrue(calls.last().second.contains("Hasil C"))
-        calls.clear()
-        assertFalse(runGroup(Mode.TeamLeader, team, "Tanya") { id, prompt -> calls.add(id to prompt); null })
-        assertEquals(1, calls.size)
-        assertFalse(runGroup(Mode.Network, team, "Tanya") { _, _ -> error("Kirim otomatis") })
-        assertFalse(runGroup(Mode.Hybrid, team, "Tanya") { _, _ -> error("Tanpa kutipan") })
-        assertTrue(runGroup(Mode.Hybrid, team, "Tanya", "satu\ndua") { _, prompt ->
-            assertTrue(prompt.contains("> satu\n> dua"))
-            "OK"
-        })
-        Unit
-    }
-
-    @Test fun grupDenganTigaAkun() = kotlinx.coroutines.runBlocking {
-        val members = listOf("A", "B", "C")
-        for (mode in listOf(Mode.Serentak, Mode.Estafet, Mode.Tinjau)) {
-            val calls = mutableListOf<Pair<String, String>>()
-            assertTrue(runGroup(mode, members, "Tanya") { id, prompt ->
-                calls.add(id to prompt)
-                "Hasil $id"
-            })
-            assertEquals(if (mode == Mode.Tinjau) members + "A" else members, calls.map { it.first })
-            when (mode) {
-                Mode.Serentak -> assertTrue(calls.all { it.second == "Tanya" })
-                Mode.Estafet -> assertTrue(calls.last().second.contains("Hasil B"))
-                Mode.Tinjau -> assertTrue(members.all { calls.last().second.contains("Hasil $it") })
-                else -> error("Mode di luar pengujian")
-            }
-        }
-    }
-
-    @Test fun grupGagalTidakMeneruskanJawaban() = kotlinx.coroutines.runBlocking {
-        for (mode in listOf(Mode.Serentak, Mode.Estafet, Mode.Tinjau)) {
-            val calls = mutableListOf<Int>()
-            assertFalse(runGroup(mode, listOf(1, 2, 3), "Tanya") { id, _ ->
-                calls.add(id)
-                if (id == 2) null else "Jawaban"
-            })
-            assertEquals(if (mode == Mode.Estafet) listOf(1, 2) else listOf(1, 2, 3), calls)
-        }
+    @Test fun gabungTranskripGrup() {
+        val mine = PeerMessage("", true, "2026-12-22T10:00:00Z", "Halo")
+        val merged = mergePeerLogs(listOf(
+            listOf(mine, PeerMessage("Riset", false, "2026-12-22T10:00:09Z", "Siap")),
+            listOf(mine.copy(time = "2026-12-22T10:00:02Z"), PeerMessage("Tulis", false, "2026-12-22T10:00:05Z", "Oke"))))
+        assertEquals(listOf("Halo", "Oke", "Siap"), merged.map { it.text })
     }
 
     @Test fun drafTerpisahAntarAkunDanObrolan() {
@@ -159,13 +121,6 @@ class PolicyTest {
             "https://lynk.id/lain/a", "javascript:void(0)")) assertFalse(validProduct(url))
     }
 
-    @Test fun konteksGrup() {
-        assertEquals("Tanya", groupPrompt("Tanya", emptyList(), false))
-        val review = groupPrompt("Tanya", listOf("A\nB", "C"), true)
-        assertTrue(review.contains("Tinjau"))
-        assertTrue(review.endsWith("> A\n> B\n\n> C"))
-        assertTrue(groupPrompt("Tanya", listOf("A"), false).contains("Lanjutkan"))
-    }
     @Test fun bacaSkill() {
         val skill = parseSkill("\uFEFF---\r\nname: 'uji'\r\ndescription: >\n  satu\n  dua\n---\nTeks")
         assertEquals("uji", skill.name)

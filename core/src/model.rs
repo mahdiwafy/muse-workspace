@@ -15,6 +15,9 @@ pub struct Account {
     pub tasks: Option<TaskList>,
     /// Tetap memakai internet biasa walaupun VPN dinyalakan.
     pub direct: bool,
+    /// Avatar Muse sebagai data URL, disalin dari halaman akun.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -90,6 +93,19 @@ pub struct Data {
     pub account_networks: BTreeMap<String, Network>,
     /// Notifikasi Windows dimatikan.
     pub mute: bool,
+    /// Persetujuan di Muse ditekan otomatis. Mati kecuali pemilik menyalakannya sendiri.
+    pub auto_approve: bool,
+    /// Obrolan sampingan persisten per grup+akun, kunci `grup|akun`.
+    /// Penandanya pesan terakhir yang dikirim ke obrolan itu, untuk membukanya lagi setelah restart.
+    pub group_chats: BTreeMap<String, GroupChat>,
+}
+
+/// Penanda satu obrolan sampingan grup di satu akun.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GroupChat {
+    pub anchor_id: String,
+    pub anchor_text: String,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
