@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/ncholis/muse-workspace/releases/download/v0.7.0/muse-workspace_0.7.0_x64-setup.exe"><img src="https://img.shields.io/badge/Windows-0.7.0%20%C2%B7%20EXE-2563EB?style=for-the-badge" alt="Unduh Windows 0.7.0 EXE"></a>
-  <a href="https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta10/MuseWorkspace-beta.apk"><img src="https://img.shields.io/badge/Android-Beta%2010%20%C2%B7%20APK-087F5B?style=for-the-badge" alt="Unduh Android Beta 10 APK"></a>
+  <a href="https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta11/MuseWorkspace-beta.apk"><img src="https://img.shields.io/badge/Android-Beta%2011%20%C2%B7%20APK-087F5B?style=for-the-badge" alt="Unduh Android Beta 11 APK"></a>
 </p>
 <p align="center"><strong>Indonesia</strong> · <a href="./README.en.md">English</a></p>
 
@@ -23,7 +23,7 @@ Pilih **Windows** untuk memakai beberapa AI dalam satu grup atau mengatur VPN pe
 | Unduhan | Versi | Persyaratan |
 | --- | --- | --- |
 | [Installer Windows (.exe)](https://github.com/ncholis/muse-workspace/releases/download/v0.7.0/muse-workspace_0.7.0_x64-setup.exe) | [0.7.0](https://github.com/ncholis/muse-workspace/releases/tag/v0.7.0) | Windows 10 atau 11 x64, WebView2 |
-| [Aplikasi Android (.apk)](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta10/MuseWorkspace-beta.apk) | [0.1.0-beta10](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta10) | Android 9 ke atas, Android System WebView |
+| [Aplikasi Android (.apk)](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta11/MuseWorkspace-beta.apk) | [0.1.0-beta11](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta11) | Android 9 ke atas, Android System WebView |
 
 **Ingin memakai sesi laptop di HP?** Gunakan [browser HP lewat Tailscale](#akses-dari-hp) dan biarkan laptop menyala. APK menyimpan sesi sendiri. Akun, prompt, dan skill tidak otomatis tersinkron antarperangkat.
 
@@ -60,6 +60,7 @@ Pilih **Windows** untuk memakai beberapa AI dalam satu grup atau mengatur VPN pe
 | Rilis | Tanggal | Sorotan |
 | --- | --- | --- |
 | [Windows 0.7.0](https://github.com/ncholis/muse-workspace/releases/tag/v0.7.0) | 23 Des 2026 | Tampilan baru, persetujuan di kartu akun, chat antar-Muse, jendela kecil |
+| [Android 0.1.0-beta11](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta11) | 23 Des 2026 | Nama kontak di chat grup tidak lagi terpotong |
 | [Android 0.1.0-beta10](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta10) | 23 Des 2026 | Tampilan yang sama, **Hubungkan**, perbaikan chat yang berhenti |
 | Windows 0.6.0 · Android beta09 | 21 Des 2026 | Lencana balasan baru, notifikasi yang membuka akun terkait, dan status persetujuan |
 
@@ -214,7 +215,7 @@ Di browser yang sudah terhubung, buka [localhost:7878](http://localhost:7878). G
 
 ## Android mandiri
 
-[Unduh APK Android 0.1.0-beta10](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta10/MuseWorkspace-beta.apk) · [Catatan rilis dan SHA-256](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta10)
+[Unduh APK Android 0.1.0-beta11](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta11/MuseWorkspace-beta.apk) · [Catatan rilis dan SHA-256](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta11)
 
 Versi beta untuk Android 9 atau lebih baru ini terhubung langsung ke Muse tanpa laptop atau Tailscale. Daftar akun, kuota, dan chat teks menggunakan Kotlin dan Jetpack Compose. Login dan halaman Muse berjalan di Android System WebView. Gunakan versi WebView terbaru. Login penyedia tertentu bisa menolak browser tertanam.
 

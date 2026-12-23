@@ -369,10 +369,26 @@ private fun ColumnScope.GroupChat(group: Group, leader: Account, members: List<A
             FilterChip(shown == account.id, { shown = account.id }, { Text(account.name) })
         }
     }
+    // Kontak punya baris sendiri, supaya namanya tidak terjepit tombol di layar HP.
+    if (!showMuse) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        AccountAvatar(leader)
+        Text(leader.name, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleSmall,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box {
+            TextButton({ linkMenu = true }, enabled = !linking && others.isNotEmpty()) { Text("Hubungkan") }
+            DropdownMenu(linkMenu, { linkMenu = false }) {
+                others.forEach { (account, member) ->
+                    DropdownMenuItem({ Text(account.name) }, {
+                        linkMenu = false
+                        link(account.name) { connectPeers(session, member) }
+                    })
+                }
+            }
+        }
+        TextButton({ host.peerMenu = PeerMenu(leader.id) }) { Text("Kontak") }
+    }
     if (!showMuse) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        AccountAvatar(leader)
-        Text(leader.name, style = MaterialTheme.typography.titleSmall, maxLines = 1)
         val phase by rememberInfiniteTransition(label = "Aliran").animateFloat(0f, 1f,
             infiniteRepeatable(tween(2000, easing = LinearEasing)), label = "Koneksi")
         val color = MaterialTheme.colorScheme.primary
@@ -388,18 +404,6 @@ private fun ColumnScope.GroupChat(group: Group, leader: Account, members: List<A
             }
             if (names.isEmpty()) Text("Membaca kontak…", style = MaterialTheme.typography.bodySmall)
         }
-        Box {
-            TextButton({ linkMenu = true }, enabled = !linking && others.isNotEmpty()) { Text("Hubungkan") }
-            DropdownMenu(linkMenu, { linkMenu = false }) {
-                others.forEach { (account, member) ->
-                    DropdownMenuItem({ Text(account.name) }, {
-                        linkMenu = false
-                        link(account.name) { connectPeers(session, member) }
-                    })
-                }
-            }
-        }
-        TextButton({ host.peerMenu = PeerMenu(leader.id) }) { Text("Kontak") }
     }
     Box(Modifier.fillMaxWidth().weight(1f)) {
         others.forEach { (account, member) -> SessionPage(member, visible = shown == account.id) }
