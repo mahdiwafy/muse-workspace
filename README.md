@@ -3,18 +3,18 @@
 <p align="center">Pindah akun tanpa login ulang. Pantau semua Muse di satu papan dan bagi tugas dalam satu tim.</p>
 
 <p align="center">
-  <a href="https://github.com/ncholis/muse-workspace/releases/download/v0.6.0/muse-workspace_0.6.0_x64-setup.exe"><img src="https://img.shields.io/badge/Windows-0.6.0%20%C2%B7%20EXE-2563EB?style=for-the-badge" alt="Unduh Windows 0.6.0 EXE"></a>
-  <a href="https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta09/MuseWorkspace-beta.apk"><img src="https://img.shields.io/badge/Android-Beta%2009%20%C2%B7%20APK-087F5B?style=for-the-badge" alt="Unduh Android Beta 09 APK"></a>
+  <a href="https://github.com/ncholis/muse-workspace/releases/download/v0.7.0/muse-workspace_0.7.0_x64-setup.exe"><img src="https://img.shields.io/badge/Windows-0.7.0%20%C2%B7%20EXE-2563EB?style=for-the-badge" alt="Unduh Windows 0.7.0 EXE"></a>
+  <a href="https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta10/MuseWorkspace-beta.apk"><img src="https://img.shields.io/badge/Android-Beta%2010%20%C2%B7%20APK-087F5B?style=for-the-badge" alt="Unduh Android Beta 10 APK"></a>
 </p>
 <p align="center"><strong>Indonesia</strong> · <a href="./README.en.md">English</a></p>
 
 <p align="center">
   <a href=".github/assets/muse-workspace.png"><img src=".github/assets/muse-workspace.png" width="100%" alt="Papan enam akun Muse di laptop dengan sisa kuota, balasan terakhir, dan tombol persetujuan, serta daftar akun di browser HP"></a>
   <br>
-  <sub>Tema terang di laptop dan tema Nila di browser HP. Tampilan ini dari kode terbaru di <code>main</code>. Semua akun dan percakapan adalah contoh.</sub>
+  <sub>Tema terang di laptop dan tema Nila di browser HP. Semua akun dan percakapan adalah contoh.</sub>
 </p>
 
-<p align="center"><a href="#perbandingan-fitur">Perbandingan fitur</a> &nbsp; · &nbsp; <a href="#smart-group">Smart Group</a> &nbsp; · &nbsp; <a href="#instalasi-windows">Instalasi Windows</a> &nbsp; · &nbsp; <a href="#android-mandiri">Android mandiri</a> &nbsp; · &nbsp; <a href="#akses-dari-hp">Akses dari HP</a> &nbsp; · &nbsp; <a href="#backup-dan-privasi">Backup dan privasi</a> &nbsp; · &nbsp; <a href="#solusi-cepat">Solusi cepat</a></p>
+<p align="center"><a href="#yang-baru-di-070">Yang baru</a> &nbsp; · &nbsp; <a href="#perbandingan-fitur">Perbandingan fitur</a> &nbsp; · &nbsp; <a href="#smart-group">Smart Group</a> &nbsp; · &nbsp; <a href="#instalasi-windows">Instalasi Windows</a> &nbsp; · &nbsp; <a href="#android-mandiri">Android mandiri</a> &nbsp; · &nbsp; <a href="#akses-dari-hp">Akses dari HP</a> &nbsp; · &nbsp; <a href="#backup-dan-privasi">Backup dan privasi</a> &nbsp; · &nbsp; <a href="#solusi-cepat">Solusi cepat</a></p>
 
 ## Mulai di perangkatmu
 
@@ -22,8 +22,8 @@ Pilih **Windows** untuk memakai beberapa AI dalam satu grup atau mengatur VPN pe
 
 | Unduhan | Versi | Persyaratan |
 | --- | --- | --- |
-| [Installer Windows (.exe)](https://github.com/ncholis/muse-workspace/releases/download/v0.6.0/muse-workspace_0.6.0_x64-setup.exe) | [0.6.0](https://github.com/ncholis/muse-workspace/releases/tag/v0.6.0) | Windows 10 atau 11 x64, WebView2 |
-| [Aplikasi Android (.apk)](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta09/MuseWorkspace-beta.apk) | [0.1.0-beta09](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta09) | Android 9 ke atas, Android System WebView |
+| [Installer Windows (.exe)](https://github.com/ncholis/muse-workspace/releases/download/v0.7.0/muse-workspace_0.7.0_x64-setup.exe) | [0.7.0](https://github.com/ncholis/muse-workspace/releases/tag/v0.7.0) | Windows 10 atau 11 x64, WebView2 |
+| [Aplikasi Android (.apk)](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta10/MuseWorkspace-beta.apk) | [0.1.0-beta10](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta10) | Android 9 ke atas, Android System WebView |
 
 **Ingin memakai sesi laptop di HP?** Gunakan [browser HP lewat Tailscale](#akses-dari-hp) dan biarkan laptop menyala. APK menyimpan sesi sendiri. Akun, prompt, dan skill tidak otomatis tersinkron antarperangkat.
 
@@ -31,16 +31,39 @@ Pilih **Windows** untuk memakai beberapa AI dalam satu grup atau mengatur VPN pe
 2. Masuk ke [akun pertama](#akun-pertama) dan perbarui kuota.
 3. Buka chat atau tambahkan akun kedua untuk mencoba [Smart Group](#smart-group).
 
-## Yang baru
+## Yang baru di 0.7.0
 
-> [!NOTE]
-> Bagian ini dan tabel di bawah mengikuti kode di `main`. Rilis Windows 0.6.0 dan Android beta09 belum menyertakan fitur baru ini.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src=".github/assets/chat-tim.png" alt="Kartu akun dengan tombol Izinkan dan Tolak di samping chat tim">
+      <h3>Papan akun dan chat tim</h3>
+      <p>Setiap Muse punya kartu berwarna. Cincin di avatar menunjukkan sisa kuota, balasan terakhir langsung terbaca, dan izin bisa dijawab dari kartunya. Di layar lebar, chat tim tampil di sampingnya.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src=".github/assets/tema.png" alt="Daftar akun dalam tema Terang, Gelap, Nila, dan Meja">
+      <h3>Empat tema</h3>
+      <p>Terang, Gelap, Nila, dan Meja tersedia di Windows dan Android. Perpindahan menu, kartu, dan pesan bergerak halus. Di Windows, animasi bisa dimatikan di Pengaturan.</p>
+    </td>
+  </tr>
+</table>
 
-- **Papan akun.** Setiap Muse punya kartu berwarna. Cincin di avatar menunjukkan sisa kuota, dan balasan terakhir terbaca tanpa membuka chat.
-- **Persetujuan di satu tempat.** Permintaan izin Muse muncul di kartu akun dan kolom grup, lengkap dengan tombolnya. Persetujuan otomatis tersedia di Pengaturan dan mati sejak awal.
 - **Chat antar-Muse.** Tulis sekali di [Smart Group](#smart-group), lalu Muse ketua meneruskan pesan ke kontak yang dipilih. Grup bisa berisi 2–50 anggota.
+- **Hubungkan sekali tekan.** Anggota tersambung ke ketua tanpa membuka jendela Muse satu per satu.
+- **Persetujuan otomatis.** Tersedia di Pengaturan dan mati sejak awal.
 - **Jendela kecil.** Pantau satu akun sambil membuka aplikasi lain. Di Windows, Anda juga bisa mengetik di sana.
-- **Tema dan animasi.** Selain terang dan gelap, ada tema **Nila** dan **Meja**. Di Windows, animasi bisa dimatikan di Pengaturan.
+- **Impor `.txt`.** Skills dan Prompt cepat menerima `.md` maupun `.txt`.
+- **Chat Android lebih stabil.** Aplikasi tidak lagi berhenti saat chat dibuka kembali.
+
+### Riwayat rilis
+
+| Rilis | Tanggal | Sorotan |
+| --- | --- | --- |
+| [Windows 0.7.0](https://github.com/ncholis/muse-workspace/releases/tag/v0.7.0) | 23 Des 2026 | Tampilan baru, persetujuan di kartu akun, chat antar-Muse, jendela kecil |
+| [Android 0.1.0-beta10](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta10) | 23 Des 2026 | Tampilan yang sama, **Hubungkan**, perbaikan chat yang berhenti |
+| Windows 0.6.0 · Android beta09 | 21 Des 2026 | Lencana balasan baru, notifikasi yang membuka akun terkait, dan status persetujuan |
+
+Daftar lengkap ada di [CHANGELOG.md](CHANGELOG.md).
 
 ## Perbandingan fitur
 
@@ -61,7 +84,8 @@ Pilih **Windows** untuk memakai beberapa AI dalam satu grup atau mengatur VPN pe
 | Foto dan dokumen | Lewat halaman Muse di laptop | Ketuk **+** di kolom pesan, lalu periksa di halaman Muse |
 | Ekspor teks ke Markdown | Chat dan grup | Hingga 80 pesan chat yang dimuat atau hasil grup selama ruang terbuka |
 
-### Grup, skill, dan tugas
+<details>
+<summary><strong>Grup, skill, dan tugas</strong></summary>
 
 | Fitur | Windows | APK Android |
 | --- | --- | --- |
@@ -76,14 +100,17 @@ Pilih **Windows** untuk memakai beberapa AI dalam satu grup atau mengatur VPN pe
 | Mode Serentak, Tinjau, Estafet, Team Leader, dan Hybrid | Hanya untuk grup berisi AI lain saja, atau saat dibuka dari HP | — |
 | Diskusi lanjutan otomatis | Hanya pada grup dengan mode | — |
 | Claude Code, Codex, dan API kompatibel OpenAI di grup | Pada grup dengan mode | — |
-| Prompt cepat dan impor `SKILL.md` | Ya | Ya |
-| Impor `.md` ke Prompt cepat | Ya, maksimal 256 KB | Ya, maksimal 256 KB |
+| Prompt cepat dan impor skill `.md` atau `.txt` | Ya | Ya |
+| Impor `.md` atau `.txt` ke Prompt cepat | Ya, maksimal 256 KB | Ya, maksimal 256 KB |
 | Pindai folder untuk mengimpor banyak skill | Ya | — Impor satu berkas per kali |
 | Katalog produk Premium | Ya | Ya |
 | Lihat jadwal tugas Muse | Ya | Ya |
 | Notifikasi | Notifikasi Windows | Saat sesi chat atau putaran grup aktif |
 
-### VPN dan penyimpanan
+</details>
+
+<details>
+<summary><strong>VPN dan penyimpanan</strong></summary>
 
 | Fitur | Windows | APK Android |
 | --- | --- | --- |
@@ -92,6 +119,8 @@ Pilih **Windows** untuk memakai beberapa AI dalam satu grup atau mengatur VPN pe
 | Pemeriksaan negara tujuan VPN | Ya | Belum ada |
 | Cadangan terenkripsi | Akun, sesi login, skill, dan prompt | Nama akun, tag, sematan, grup, skill, dan prompt |
 | Pemulihan sesi login dari cadangan | Ya | — Masuk kembali setelah pemulihan |
+
+</details>
 
 Format cadangan Windows dan Android berbeda. Lihat [panduan cadangan Windows](#backup-dan-privasi) atau [panduan cadangan Android](#cadangan-dan-ekspor-di-android) sebelum pindah perangkat.
 
@@ -185,7 +214,7 @@ Di browser yang sudah terhubung, buka [localhost:7878](http://localhost:7878). G
 
 ## Android mandiri
 
-[Unduh APK Android 0.1.0-beta09](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta09/MuseWorkspace-beta.apk) · [Catatan rilis dan SHA-256](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta09)
+[Unduh APK Android 0.1.0-beta10](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta10/MuseWorkspace-beta.apk) · [Catatan rilis dan SHA-256](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta10)
 
 Versi beta untuk Android 9 atau lebih baru ini terhubung langsung ke Muse tanpa laptop atau Tailscale. Daftar akun, kuota, dan chat teks menggunakan Kotlin dan Jetpack Compose. Login dan halaman Muse berjalan di Android System WebView. Gunakan versi WebView terbaru. Login penyedia tertentu bisa menolak browser tertanam.
 
@@ -225,7 +254,7 @@ Konfigurasi hanya dipakai di memori dan tidak disertakan dalam cadangan. Setelah
 
 - **Skills → Premium** menampilkan katalog produk. Ketuk **Lihat & beli** untuk melihat harga dan melanjutkan di Lynk lewat browser. APK menyertakan salinan katalog dan memeriksa pembaruan saat tab dibuka, maksimal sekali tiap enam jam setelah berhasil.
 - Di tab **Skills**, buat instruksi atau pilih **Prompt cepat** untuk menyimpan pesan yang sering dipakai. Ketuk nama untuk mengedit. Koleksi dipakai bersama oleh akun di HP ini.
-- **Impor SKILL.md** membaca satu dokumen UTF-8 hingga 1 MB dengan kolom `name` di antara baris `---`. Periksa instruksi sebelum menyimpan. Berkas lain di folder yang sama tidak ikut dibaca.
+- **Impor .md atau .txt** di tab Skills membaca satu dokumen UTF-8 hingga 1 MB dengan kolom `name` di antara baris `---`. Periksa instruksi sebelum menyimpan. Berkas lain di folder yang sama tidak ikut dibaca.
 - Di mode teks, ketuk pintasan di atas kolom pesan atau ketik `/` diikuti nama. Skill diletakkan sebelum draf dan prompt ditambahkan setelahnya. Periksa teks sebelum menekan **Kirim**.
 - Pilih **⋮ → Lanjut di akun lain** untuk meninjau hingga 12 pesan teks terakhir dengan batas 8.000 karakter. Hapus informasi yang tidak ingin dibawa, pilih akun yang sudah masuk, lalu ketuk **Buka akun**. Pilih obrolan tujuan dan tekan **Sisipkan** untuk menambahkannya ke draf. Lampiran tidak ikut dipindahkan.
 

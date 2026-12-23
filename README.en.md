@@ -3,18 +3,18 @@
 <p align="center">Switch accounts without signing in again. See every Muse on one board and share work across your team.</p>
 
 <p align="center">
-  <a href="https://github.com/ncholis/muse-workspace/releases/download/v0.6.0/muse-workspace_0.6.0_x64-setup.exe"><img src="https://img.shields.io/badge/Windows-0.6.0%20%C2%B7%20EXE-2563EB?style=for-the-badge" alt="Download Windows 0.6.0 EXE"></a>
-  <a href="https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta09/MuseWorkspace-beta.apk"><img src="https://img.shields.io/badge/Android-Beta%2009%20%C2%B7%20APK-087F5B?style=for-the-badge" alt="Download Android Beta 09 APK"></a>
+  <a href="https://github.com/ncholis/muse-workspace/releases/download/v0.7.0/muse-workspace_0.7.0_x64-setup.exe"><img src="https://img.shields.io/badge/Windows-0.7.0%20%C2%B7%20EXE-2563EB?style=for-the-badge" alt="Download Windows 0.7.0 EXE"></a>
+  <a href="https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta10/MuseWorkspace-beta.apk"><img src="https://img.shields.io/badge/Android-Beta%2010%20%C2%B7%20APK-087F5B?style=for-the-badge" alt="Download Android Beta 10 APK"></a>
 </p>
 <p align="center"><a href="./README.md">Indonesia</a> · <strong>English</strong></p>
 
 <p align="center">
   <a href=".github/assets/muse-workspace.png"><img src=".github/assets/muse-workspace.png" width="100%" alt="A board of six Muse accounts on a laptop with remaining quota, latest replies, and approval buttons, plus the account list in a phone browser"></a>
   <br>
-  <sub>Light theme on the laptop and Nila theme in the phone browser. This is the latest code on <code>main</code>. All accounts and conversations are examples.</sub>
+  <sub>Light theme on the laptop and Nila theme in the phone browser. All accounts and conversations are examples.</sub>
 </p>
 
-<p align="center"><a href="#feature-comparison">Feature comparison</a> &nbsp; · &nbsp; <a href="#smart-group">Smart Group</a> &nbsp; · &nbsp; <a href="#windows-installation">Windows installation</a> &nbsp; · &nbsp; <a href="#standalone-android">Standalone Android</a> &nbsp; · &nbsp; <a href="#phone-browser-access">Phone browser access</a> &nbsp; · &nbsp; <a href="#backup-and-privacy">Backup and privacy</a> &nbsp; · &nbsp; <a href="#quick-fixes">Quick fixes</a></p>
+<p align="center"><a href="#whats-new-in-070">What's new</a> &nbsp; · &nbsp; <a href="#feature-comparison">Feature comparison</a> &nbsp; · &nbsp; <a href="#smart-group">Smart Group</a> &nbsp; · &nbsp; <a href="#windows-installation">Windows installation</a> &nbsp; · &nbsp; <a href="#standalone-android">Standalone Android</a> &nbsp; · &nbsp; <a href="#phone-browser-access">Phone browser access</a> &nbsp; · &nbsp; <a href="#backup-and-privacy">Backup and privacy</a> &nbsp; · &nbsp; <a href="#quick-fixes">Quick fixes</a></p>
 
 ## Get started
 
@@ -22,8 +22,8 @@ Choose **Windows** to mix AI providers in a group or set a VPN per account. Choo
 
 | Download | Version | Requirements |
 | --- | --- | --- |
-| [Windows installer (.exe)](https://github.com/ncholis/muse-workspace/releases/download/v0.6.0/muse-workspace_0.6.0_x64-setup.exe) | [0.6.0](https://github.com/ncholis/muse-workspace/releases/tag/v0.6.0) | Windows 10 or 11 x64, WebView2 |
-| [Android app (.apk)](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta09/MuseWorkspace-beta.apk) | [0.1.0-beta09](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta09) | Android 9 or later, Android System WebView |
+| [Windows installer (.exe)](https://github.com/ncholis/muse-workspace/releases/download/v0.7.0/muse-workspace_0.7.0_x64-setup.exe) | [0.7.0](https://github.com/ncholis/muse-workspace/releases/tag/v0.7.0) | Windows 10 or 11 x64, WebView2 |
+| [Android app (.apk)](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta10/MuseWorkspace-beta.apk) | [0.1.0-beta10](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta10) | Android 9 or later, Android System WebView |
 
 **Want to use your laptop session on your phone?** Use the [phone browser via Tailscale](#phone-browser-access) and leave your laptop on. The APK stores its own session. Accounts, prompts, and skills do not sync automatically between devices.
 
@@ -31,16 +31,39 @@ Choose **Windows** to mix AI providers in a group or set a VPN per account. Choo
 2. Sign in to your [first account](#first-account) and refresh its quota.
 3. Open a chat or add another account to try [Smart Group](#smart-group).
 
-## What's new
+## What's new in 0.7.0
 
-> [!NOTE]
-> This section and the tables below describe `main`. Windows 0.6.0 and Android beta09 do not include these new features yet.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src=".github/assets/chat-tim.png" alt="Account cards with Allow and Deny buttons beside the team chat">
+      <h3>Account board and team chat</h3>
+      <p>Each Muse has its own coloured card. The ring around the avatar shows remaining quota, the latest reply is readable at a glance, and you can answer permission requests on the card. On wide screens, the team chat sits beside it.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src=".github/assets/tema.png" alt="The account list in the Light, Dark, Nila, and Meja themes">
+      <h3>Four themes</h3>
+      <p>Light, Dark, Nila (indigo), and Meja (desk) are available on Windows and Android. Menus, cards, and messages move smoothly. On Windows, you can turn animations off in Settings.</p>
+    </td>
+  </tr>
+</table>
 
-- **Account board.** Each Muse has its own coloured card. The ring around the avatar shows remaining quota, and you can read the latest reply without opening the chat.
-- **Approvals in one place.** Muse permission requests appear on the account card and in the group column, with their buttons. Automatic approval is available in Settings and is off by default.
 - **Muse-to-Muse chat.** Write once in [Smart Group](#smart-group), and the leader Muse relays the message to the contacts you pick. A group can have 2–50 members.
+- **One-tap connect.** Link members to the leader without opening each Muse window.
+- **Automatic approval.** Available in Settings and off by default.
 - **Small window.** Watch one account while you use other apps. On Windows, you can also type in it.
-- **Themes and motion.** Besides light and dark, choose **Nila** (indigo) or **Meja** (desk). On Windows, you can turn animations off in Settings.
+- **`.txt` import.** Skills and Quick prompts accept both `.md` and `.txt`.
+- **Steadier Android chat.** The app no longer stops when you reopen a chat.
+
+### Release history
+
+| Release | Date | Highlights |
+| --- | --- | --- |
+| [Windows 0.7.0](https://github.com/ncholis/muse-workspace/releases/tag/v0.7.0) | 23 Dec 2026 | New look, approvals on account cards, Muse-to-Muse chat, small window |
+| [Android 0.1.0-beta10](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta10) | 23 Dec 2026 | The same new look, **Hubungkan** (connect), fix for chats that stopped the app |
+| Windows 0.6.0 · Android beta09 | 21 Dec 2026 | New-reply badges, notifications that open the related account, and approval status |
+
+The full list is in [CHANGELOG.md](CHANGELOG.md) (Indonesian).
 
 ## Feature comparison
 
@@ -61,7 +84,8 @@ Choose **Windows** to mix AI providers in a group or set a VPN per account. Choo
 | Photos and documents | Through the Muse page on the laptop | Tap **+** in the message field, then check on the Muse page |
 | Export text to Markdown | Chats and groups | Up to 80 loaded chat messages, or group results while the room is open |
 
-### Groups, skills, and tasks
+<details>
+<summary><strong>Groups, skills, and tasks</strong></summary>
 
 | Feature | Windows | Android APK |
 | --- | --- | --- |
@@ -76,14 +100,17 @@ Choose **Windows** to mix AI providers in a group or set a VPN per account. Choo
 | Simultaneous, Review, Relay, Team Leader, and Hybrid modes | Only for AI-only groups, or when opened from a phone browser | — |
 | Automatic follow-up discussion | Mode groups only | — |
 | Claude Code, Codex, and OpenAI-compatible APIs in groups | Mode groups only | — |
-| Quick prompts and `SKILL.md` import | Yes | Yes |
-| Import `.md` into Quick prompts | Yes, up to 256 KB | Yes, up to 256 KB |
+| Quick prompts and `.md` or `.txt` skill import | Yes | Yes |
+| Import `.md` or `.txt` into Quick prompts | Yes, up to 256 KB | Yes, up to 256 KB |
 | Scan a folder to import many skills | Yes | — Import one file at a time |
 | Premium product catalog | Yes | Yes |
 | View Muse task schedules | Yes | Yes |
 | Notifications | Windows notifications | While a chat session or group round is active |
 
-### VPN and storage
+</details>
+
+<details>
+<summary><strong>VPN and storage</strong></summary>
 
 | Feature | Windows | Android APK |
 | --- | --- | --- |
@@ -92,6 +119,8 @@ Choose **Windows** to mix AI providers in a group or set a VPN per account. Choo
 | VPN destination-country check | Yes | Not yet available |
 | Encrypted backup | Accounts, login sessions, skills, and prompts | Account names, tags, pins, groups, skills, and prompts |
 | Restore login sessions from a backup | Yes | — Sign in again after restoring |
+
+</details>
 
 The Windows and Android backup formats are different. See the [Windows backup guide](#backup-and-privacy) or the [Android backup guide](#backup-and-export-on-android) before switching devices.
 
@@ -185,7 +214,7 @@ In a connected browser, open [localhost:7878](http://localhost:7878). Use the **
 
 ## Standalone Android
 
-[Download the Android 0.1.0-beta09 APK](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta09/MuseWorkspace-beta.apk) · [Release notes and SHA-256](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta09)
+[Download the Android 0.1.0-beta10 APK](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta10/MuseWorkspace-beta.apk) · [Release notes and SHA-256](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta10)
 
 This beta version for Android 9 or later connects directly to Muse without a laptop or Tailscale. The account list, quota, and text chat use Kotlin and Jetpack Compose. Sign-in and the Muse page run in Android System WebView. Use the latest WebView version. Some providers' sign-in may reject an embedded browser.
 
@@ -225,7 +254,7 @@ The configuration is only used in memory and is not included in backups. After t
 
 - **Skills → Premium** shows the product catalog. Tap **View & buy** to see the price and continue on Lynk through the browser. The APK includes a copy of the catalog and checks for updates when the tab is opened, at most once every six hours after a successful check.
 - In the **Skills** tab, create instructions or choose **Quick prompts** to save frequently used messages. Tap a name to edit it. The collection is shared by the accounts on this phone.
-- **Import SKILL.md** reads one UTF-8 document up to 1 MB with a `name` field between `---` lines. Check the instructions before saving. Other files in the same folder are not read.
+- **Impor .md atau .txt** (import) in the Skills tab reads one UTF-8 document up to 1 MB with a `name` field between `---` lines. Check the instructions before saving. Other files in the same folder are not read.
 - In text mode, tap a shortcut above the message field or type `/` followed by the name. A skill is placed before the draft and a prompt is added after it. Check the text before pressing **Send**.
 - Choose **⋮ → Continue in another account** to review up to the last 12 text messages, with an 8,000-character limit. Remove information you do not want to carry over, choose an account that is already signed in, then tap **Open account**. Choose the destination conversation and press **Insert** to add it to the draft. Attachments are not moved.
 
