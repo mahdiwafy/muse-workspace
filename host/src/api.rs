@@ -1369,7 +1369,7 @@ struct ScanBody {
     path: String,
 }
 
-/// Mencari `SKILL.md` di folder laptop. Hasilnya dipilih dulu oleh pemilik sebelum diimpor.
+/// Mencari `SKILL.md` atau `SKILL.txt` di folder laptop. Hasilnya dipilih dulu oleh pemilik sebelum diimpor.
 async fn scan_skills<E: Engine>(State(_): Shared<E>, Json(body): Json<ScanBody>) -> Outcome {
     let home = std::env::var("USERPROFILE").unwrap_or_default();
     let root = PathBuf::from(match body.path.trim() {
@@ -1386,7 +1386,9 @@ async fn scan_skills<E: Engine>(State(_): Shared<E>, Json(body): Json<ScanBody>)
                 let Ok(kind) = entry.file_type() else { continue };
                 if kind.is_dir() && depth < 4 && found.len() < 300 {
                     folders.push((entry.path(), depth + 1));
-                } else if kind.is_file() && entry.file_name().eq_ignore_ascii_case("SKILL.md") {
+                } else if kind.is_file()
+                    && ["SKILL.md", "SKILL.txt"].iter().any(|n| entry.file_name().eq_ignore_ascii_case(n))
+                {
                     let text = std::fs::read_to_string(entry.path()).unwrap_or_default();
                     if let Ok(skill) = skills::parse(&text) {
                         found.push(json!({

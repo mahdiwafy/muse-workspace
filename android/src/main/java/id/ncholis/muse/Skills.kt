@@ -53,7 +53,7 @@ fun ColumnScope.Skills(prefs: SharedPreferences) {
                             n += count
                         }
                         require(n <= limit) {
-                            if (asSkill) "Ukuran SKILL.md maksimal 1 MB." else "Ukuran berkas prompt maksimal 256 KB."
+                            if (asSkill) "Ukuran berkas skill maksimal 1 MB." else "Ukuran berkas prompt maksimal 256 KB."
                         }
                         buffer.copyOf(n)
                     } ?: error("Berkas tidak terbaca")
@@ -69,9 +69,9 @@ fun ColumnScope.Skills(prefs: SharedPreferences) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IllegalArgumentException) {
-                error = e.message ?: "Periksa format berkas .md."
+                error = e.message ?: "Periksa format berkas .md atau .txt."
             } catch (_: Exception) {
-                error = "Gagal membaca dokumen. Pilih berkas .md berformat UTF-8."
+                error = "Gagal membaca dokumen. Pilih berkas .md atau .txt berformat UTF-8."
             } finally {
                 reading = false
             }
@@ -121,8 +121,7 @@ fun ColumnScope.Skills(prefs: SharedPreferences) {
             OutlinedButton({ chooseMarkdown(skill) }, Modifier.fillMaxWidth().padding(vertical = 12.dp),
                 enabled = !reading) { Text(when {
                     reading -> "Membaca…"
-                    skill -> "Impor SKILL.md"
-                    else -> "Impor .md"
+                    else -> "Impor .md atau .txt"
                 }) }
         }
     }

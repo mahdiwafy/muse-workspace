@@ -6,6 +6,7 @@ Semua perubahan penting Muse Workspace dicatat di sini. Susunannya mengikuti [Ke
 
 ## [0.7.0] - 2026-12-23
 
+- Impor **Skills** dan **Prompt cepat** kini menerima `.txt` selain `.md`, di Windows dan Android.
 - Smart Group menjadi ruang chat antar-Muse lewat Muse Network. Ketik sekali, pilih kontak, lalu baca balasan sebagai gelembung chat bernama dan berjam.
 - Windows: menu **Akun** kini membuka papan berisi satu panel per akun. Perpindahan menu, pesan terkirim, dan panel bergerak halus.
 - Android: perpindahan tab, daftar akun, batang kuota, tekan tombol, dan pesan baru bergerak halus.
@@ -35,7 +36,9 @@ Semua perubahan penting Muse Workspace dicatat di sini. Susunannya mengikuti [Ke
 ## Android 0.1.0-beta10 - 2026-12-23
 
 - Berisi perubahan Android dari daftar 0.7.0 di atas: tampilan baru, animasi, tema, jendela kecil, grup 2–50 anggota, **Hubungkan**, dan persetujuan.
+- Impor **Skills** dan **Prompt cepat** kini menerima `.txt` selain `.md`.
 - Memperbaiki aplikasi yang berhenti sendiri saat chat dibuka kembali.
+- Jendela kecil menampilkan balasan terakhir, bukan hanya kolom ketik.
 
 ## [0.6.0] - 2026-12-21
 

@@ -50,6 +50,7 @@ class PolicyTest {
         assertEquals("Ringkas dokumen", prompt.name)
         assertEquals(markdown, prompt.body)
         assertEquals("Daftar ide", parsePromptMarkdown("Tulis lima ide.", "Daftar ide.MD").name)
+        assertEquals("Daftar ide", parsePromptMarkdown("Tulis lima ide.", "Daftar ide.txt").name)
         assertTrue(runCatching { parsePromptMarkdown("  \n", "kosong.md") }.isFailure)
         assertTrue(runCatching { parsePromptMarkdown("Isi", "dokumen.pdf") }.isFailure)
     }

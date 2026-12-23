@@ -9,7 +9,7 @@ const ERRORS = {
   tidak_ada_akun_lain: 'Belum ada akun lain yang sudah login dan masih punya kuota.',
   tidak_ditemukan: 'Data itu sudah tidak ada.',
   isian_tidak_sah: 'Isian kosong atau terlalu panjang.',
-  skill_tidak_sah: 'Bukan SKILL.md yang sah: perlu frontmatter dengan name.',
+  skill_tidak_sah: 'Bukan berkas skill yang sah: perlu frontmatter dengan name.',
   kode_salah: 'Kode salah atau kedaluwarsa. Buat kode baru di laptop.',
   kata_sandi_pendek: 'Kata sandi minimal 12 karakter.',
   kata_sandi_salah: 'Kata sandi salah atau file rusak.',

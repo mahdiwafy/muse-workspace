@@ -1129,7 +1129,7 @@ async fn skill_folders_are_scanned() {
     let dir = tempfile::tempdir().unwrap();
     for (path, text) in [
         ("b/SKILL.md", "---\nname: beta\n---\nIsi B"),
-        ("a/dalam/skill.md", "---\nname: alfa\n---\nIsi A"),
+        ("a/dalam/skill.txt", "---\nname: alfa\n---\nIsi A"),
         ("rusak/SKILL.md", "tanpa frontmatter"),
         ("README.md", "---\nname: bukan\n---\nx"),
     ] {

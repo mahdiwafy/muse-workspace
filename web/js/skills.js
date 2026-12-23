@@ -45,11 +45,11 @@ $('import-skill').onclick = () => $('skill-file').click();
 $('scan-skills').onclick = () => {
   const path = field('Folder di laptop', { value: '~\\.claude\\skills' });
   ask({
-    title: 'Pindai folder skill', ok: 'Pindai', body: [...path.nodes, h('p', { className: 'meta', textContent: 'Mencari SKILL.md sampai empat tingkat subfolder.' })],
+    title: 'Pindai folder skill', ok: 'Pindai', body: [...path.nodes, h('p', { className: 'meta', textContent: 'Mencari SKILL.md atau SKILL.txt sampai empat tingkat subfolder.' })],
     submit: async () => {
       const { skills } = await api('POST', '/skills/scan', { path: path.input.value });
       const fresh = skills.filter((s, i) => !s.too_long && !state.skills.some((x) => x.name === s.name) && skills.findIndex((x) => x.name === s.name) === i);
-      if (!fresh.length) fail(skills.length ? 'Semua skill di folder itu sudah ada.' : 'Tidak ada SKILL.md yang sah di folder itu.');
+      if (!fresh.length) fail(skills.length ? 'Semua skill di folder itu sudah ada.' : 'Tidak ada berkas skill yang sah di folder itu.');
       setTimeout(() => pickSkills(fresh));
     },
   });
