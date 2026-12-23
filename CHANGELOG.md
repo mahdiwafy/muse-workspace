@@ -4,6 +4,10 @@ Semua perubahan penting Muse Workspace dicatat di sini. Susunannya mengikuti [Ke
 
 ## Belum dirilis
 
+## [0.7.5] - 2026-12-23
+
+- Perbaiki halaman **Grup** gagal membaca kontak ("Terjadi kesalahan (400)"): permintaan daftar kontak memakai `fresh=1`, yang ditolak parser query bool di backend. Backend kini menerima `fresh=1`/`0` selain `true`/`false` (klien lama tetap jalan) dan tampilan web memakai `fresh=true`.
+
 ## [0.7.4] - 2026-12-23
 
 - Perbaiki menu dan halaman akun blank putih: panel kini selalu dibuat sebelum webview akun mana pun, sehingga halaman akun selalu berada di atas panel (urutan z-order child webview mengikuti urutan pembuatan; show/hide tidak mengubahnya). Kelas CSS `covered` yang terbalik juga diperbaiki: animasi masuk menu tidak lagi dijeda pada opacity 0 saat menu dibuka.

@@ -488,6 +488,18 @@ async fn peer_invites_only_open_official_links_for_the_chosen_account() {
 }
 
 #[tokio::test]
+async fn peer_list_fresh_accepts_1_and_true() {
+    // Klien lama (web 0.7.4, mungkin Android) mengirim fresh=1; serde_urlencoded
+    // menolak "1" sebagai bool sehingga axum membalas 400 dan halaman Grup gagal
+    // membaca kontak. Semua ejaan umum harus diterima.
+    let c = Client::new().await;
+    for q in ["?fresh=1", "?fresh=true", "?fresh=0", "?fresh=false", ""] {
+        let reply = c.get(&format!("/api/network/peers{q}")).await;
+        assert_eq!(reply.status, StatusCode::OK, "peers{q}");
+    }
+}
+
+#[tokio::test]
 async fn connecting_peers_never_accepts_on_its_own() {
     let c = Client::new().await;
     let (lead, member) = (c.add("Ketua").await, c.add("Anggota").await);

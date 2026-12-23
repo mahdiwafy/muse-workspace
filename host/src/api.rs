@@ -655,9 +655,22 @@ async fn remove_account<E: Engine>(State(app): Shared<E>, Path(id): Path<String>
     done()
 }
 
+/// Query bool yang menerima ejaan klien lama (`1`/`0`) selain `true`/`false`.
+/// serde_urlencoded menolak "1" sebagai bool, dan axum membalasnya 400 tanpa JSON,
+/// sehingga halaman Grup gagal membaca kontak ("Terjadi kesalahan (400)").
+fn bool_query<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    match String::deserialize(d)?.as_str() {
+        "true" | "1" => Ok(true),
+        "false" | "0" => Ok(false),
+        other => Err(serde::de::Error::custom(format!(
+            "provided string was not `true` or `false`: {other}"
+        ))),
+    }
+}
+
 #[derive(Deserialize)]
 struct PeerListQuery {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "bool_query")]
     fresh: bool,
 }
 

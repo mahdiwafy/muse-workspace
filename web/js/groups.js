@@ -436,7 +436,7 @@ async function loadPeerChat(g, run) {
   const chat = peerChat;
   const leader = chatLeader(g);
   const stale = () => run !== groupRun || chat !== peerChat;
-  const known = (await api('GET', '/network/peers' + (chat.names.length ? '' : '?fresh=1')))[leader.id]?.names ?? [];
+  const known = (await api('GET', '/network/peers' + (chat.names.length ? '' : '?fresh=true')))[leader.id]?.names ?? [];
   if (stale()) return;
   if (known.length && known.join() !== chat.names.join()) {
     chat.names = known;
