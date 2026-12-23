@@ -9,7 +9,7 @@
   window.requestAnimationFrame = (cb) => {
     if (document.visibilityState !== 'hidden') return raf(cb);
     const id = next--;
-    timers.set(id, setTimeout(() => { timers.delete(id); cb(performance.now()); }, 32));
+    timers.set(id, setTimeout(() => { timers.delete(id); cb(performance.now()); }, 250));
     return id;
   };
   window.cancelAnimationFrame = (id) => {

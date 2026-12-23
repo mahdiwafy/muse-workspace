@@ -212,6 +212,8 @@ async fn uncover(win: WebviewWindow, on_muse: fn(&WebviewWindow) -> bool) {
 
 /// Jeda antargambar, agar animasi halaman tidak menghabiskan kuota data.
 const FRAME_GAP: Duration = Duration::from_millis(60);
+/// Penonton di laptop yang sama tidak membayar kuota data, jadi gambarnya penuh dan cepat.
+const FRAME_GAP_LOCAL: Duration = Duration::from_millis(16);
 
 /// Satu penonton. `lease` menjaga jendela tetap terbuka selama disiarkan.
 pub struct LiveView<L> {
@@ -224,6 +226,7 @@ pub struct LiveView<L> {
     active: Box<dyn Fn() -> bool + Send + Sync>,
     tasks: [JoinHandle<()>; 2],
     on_muse: fn(&WebviewWindow) -> bool,
+    frame_gap: Duration,
     width: u32,
     uncover: Option<JoinHandle<()>>,
     activity: Option<JoinHandle<()>>,
@@ -237,6 +240,7 @@ impl<L: Send + 'static> LiveView<L> {
         screen: &Screen,
         on_muse: fn(&WebviewWindow) -> bool,
         active: Box<dyn Fn() -> bool + Send + Sync>,
+        local: bool,
         lease: L,
     ) -> Result<Self, EngineError> {
         let mut frames = screen.frames.clone();
@@ -271,14 +275,14 @@ impl<L: Send + 'static> LiveView<L> {
                         let _ = tx.send(Event::Editing(editing)).await;
                     }
                 }
-                tokio::time::sleep(Duration::from_millis(400)).await;
+                tokio::time::sleep(Duration::from_millis(1000)).await;
             }
         });
         call(&win, "Page.enable", &json!({}));
         call(&win, "Emulation.setFocusEmulationEnabled", &json!({ "enabled": true }));
         // Penonton sebelumnya bisa masih terhubung. Mulai sekali, ukuran mengikuti halaman.
         call(&win, "Page.stopScreencast", &json!({}));
-        call(&win, "Page.startScreencast", &json!({ "format": "jpeg", "quality": 70 }));
+        call(&win, "Page.startScreencast", &json!({ "format": "jpeg", "quality": if local { 88 } else { 70 } }));
         Ok(Self {
             win,
             frames,
@@ -287,6 +291,7 @@ impl<L: Send + 'static> LiveView<L> {
             active,
             tasks: [forward, watch],
             on_muse,
+            frame_gap: if local { FRAME_GAP_LOCAL } else { FRAME_GAP },
             width: 0,
             uncover: None,
             activity: None,
@@ -310,7 +315,7 @@ impl<L: Send + 'static> View for LiveView<L> {
                         return Event::End("putus");
                     }
                     if let Some(frame) = self.frames.borrow_and_update().clone() {
-                        self.shown = Some((frame.session, Instant::now() + FRAME_GAP));
+                        self.shown = Some((frame.session, Instant::now() + self.frame_gap));
                         return Event::Frame(frame.jpeg);
                     }
                 }

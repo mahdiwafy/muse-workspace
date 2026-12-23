@@ -655,7 +655,7 @@ fn to_chat(value: &Value) -> Chat {
 impl Engine for MuseEngine {
     type View = LiveView<(Lease, OwnedSemaphorePermit, Mark)>;
 
-    async fn view(&self, id: &str, group: Option<&str>) -> Result<Self::View, EngineError> {
+    async fn view(&self, id: &str, group: Option<&str>, local: bool) -> Result<Self::View, EngineError> {
         let wait = time::timeout(Duration::from_secs(5), self.views.clone().acquire_owned());
         let turn = wait.await.ok().and_then(Result::ok).ok_or(EngineError::Busy)?;
         let lease = match group {
@@ -675,7 +675,7 @@ impl Engine for MuseEngine {
         let window = lease.window.clone();
         let active = move || window.with(|s| s.viewer == viewer).unwrap_or(false);
         let mark = lease.window.mark(|s| s.viewers = s.viewers.saturating_sub(1));
-        LiveView::start(lease.win.clone(), &screen, on_muse, Box::new(active), (lease, turn, mark))
+        LiveView::start(lease.win.clone(), &screen, on_muse, Box::new(active), local, (lease, turn, mark))
     }
 
     fn approvals(&self, group: &str) -> Vec<String> {
@@ -964,7 +964,10 @@ impl Engine for MuseEngine {
             let slots = self.slots.lock();
             slots
                 .iter()
-                .filter(|(_, s)| now_ms() > s.opened_ms + SETTLE_MS)
+                .filter(|(_, s)| {
+                    now_ms() > s.opened_ms + SETTLE_MS
+                        && (s.asking || s.viewers > 0 || now_ms() - s.read_ms < 120_000)
+                })
                 .map(|(id, _)| id.clone())
                 .collect()
         };
@@ -994,7 +997,7 @@ impl Engine for MuseEngine {
     }
 
     async fn warm_up(&self, ids: Vec<String>) {
-        for id in ids.iter().take(MAX_OPEN) {
+        for id in ids.iter().take(1) {
             let _ = self.lease(id).await;
         }
     }
@@ -1092,6 +1095,41 @@ impl Engine for MuseEngine {
     async fn show_login(&self, id: &str) -> Result<(), EngineError> {
         let lease = self.lease(id).await?;
         lease.win.show().and_then(|()| lease.win.set_focus()).map_err(|_| EngineError::Timeout)
+    }
+
+    async fn show_window(&self, id: &str, group: Option<&str>) -> Result<(), EngineError> {
+        let lease = match group {
+            Some(group) => self.in_group(id, group).await?,
+            None => self.personal(id, true).await?,
+        };
+        ready(&lease).await?;
+        lease.win.unminimize().ok();
+        lease.win.show().and_then(|()| lease.win.set_focus()).map_err(|_| EngineError::Timeout)
+    }
+
+    async fn reap_idle(&self) {
+        let now = now_ms();
+        let stale: Vec<String> = {
+            let slots = self.slots.lock();
+            slots
+                .iter()
+                .filter(|(id, s)| {
+                    s.busy == 0
+                        && s.viewers == 0
+                        && !s.asking
+                        && now - s.last_used_ms > 5 * 60_000
+                        && now - s.opened_ms > 5 * 60_000
+                        && !self
+                            .app
+                            .get_webview_window(&label(id))
+                            .is_some_and(|w| w.is_visible().unwrap_or(false))
+                })
+                .map(|(id, _)| id.clone())
+                .collect()
+        };
+        for id in stale {
+            let _ = self.close(&id).await;
+        }
     }
 
     async fn remove(&self, id: &str) -> Result<(), EngineError> {

@@ -196,9 +196,20 @@ function museViewer({ root, canvas, keys, status, type }, notice, onEnd) {
     if (!flushKeys().includes(MARK)) press('Backspace');
   });
   keys.addEventListener('compositionend', flushKeys);
+  keys.addEventListener('paste', (e) => {
+    const text = e.clipboardData?.getData('text');
+    if (text) { e.preventDefault(); flushKeys(); tell({ t: 'text', text }); }
+  });
   keys.addEventListener('keydown', (e) => {
     if (e.isComposing) return;
-    const shortcut = (e.ctrlKey || e.metaKey) && !e.altKey && /^[abiyz]$/i.test(e.key);
+    // Tempel dari clipboard perangkat: baca langsung, jangan andalkan event tempel kotak tersembunyi.
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && /^v$/i.test(e.key)) {
+      e.preventDefault();
+      flushKeys();
+      navigator.clipboard?.readText().then((text) => { if (text) tell({ t: 'text', text }); }).catch(() => {});
+      return;
+    }
+    const shortcut = (e.ctrlKey || e.metaKey) && !e.altKey && /^[abcixyz]$/i.test(e.key);
     if (!VK[e.key] && !shortcut) return;
     e.preventDefault();
     flushKeys();
@@ -245,9 +256,31 @@ function openLiveNetwork() {
   else if ($('live-status').textContent) pollSoon();
   personalMuse.openActivity();
 };
+let directShown = '';
+async function openDirect(id) {
+  $('live-status').textContent = 'Membuka jendela Muse…';
+  try {
+    await api('POST', `/accounts/${id}/show`, {});
+    if (current !== id) return;
+    directShown = id;
+    $('canvas').width = 0;
+    $('live-status').textContent = 'Jendela Muse terbuka langsung di laptop (resolusi penuh, tanpa siaran). Menutup jendela itu hanya menyembunyikannya.';
+    setNotice('Jendela Muse ditampilkan langsung.', 'Tampilkan lagi', () => openDirect(id));
+  } catch (e) {
+    if (current !== id) return;
+    directShown = '';
+    $('live-status').textContent = 'Muse belum bisa ditampilkan.';
+    const needsLogin = e.code === 'perlu_login';
+    setNotice(needsLogin ? 'Login harus diselesaikan di laptop.' : message(e),
+      needsLogin ? 'Buka di laptop' : 'Coba lagi',
+      needsLogin ? () => resumeAfterLogin(id) : () => openDirect(id));
+  }
+}
 function openLive() {
   if (current && chatVisible()) {
     const id = current;
+    // Di laptop sendiri tampilkan jendela aslinya; screencast hanya untuk perangkat lain.
+    if (state.local) { closeLive(); openDirect(id); return; }
     personalMuse.open(id, null, () => current === id && mode === 'asli' && chatVisible());
   }
 }

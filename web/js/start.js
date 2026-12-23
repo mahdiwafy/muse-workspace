@@ -76,6 +76,6 @@ window.addEventListener('focus', refreshUnread);
 window.addEventListener('hashchange', () => { if (location.hash) start(); });
 wide.addEventListener('change', () => go(document.body.dataset.tab));
 setInterval(refreshStale, 60000);
-setInterval(refreshUnread, 3000);
+setInterval(() => { if (!document.hidden) refreshUnread(); }, 10000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
 start();

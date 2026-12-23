@@ -60,7 +60,11 @@ pub trait Engine: Send + Sync + 'static {
 
     /// Menyiarkan halaman akun. Penonton baru menggantikan yang lama.
     /// Dengan `group`, yang disiarkan obrolan grup itu, dan hanya bila masih terbuka.
-    fn view(&self, id: &str, group: Option<&str>) -> impl Future<Output = Reply<Self::View>> + Send;
+    fn view(&self, id: &str, group: Option<&str>, local: bool) -> impl Future<Output = Reply<Self::View>> + Send;
+    /// Menampilkan jendela akun asli di laptop (mode lokal, tanpa screencast).
+    fn show_window(&self, id: &str, group: Option<&str>) -> impl Future<Output = Reply<()>> + Send;
+    /// Menutup jendela tersembunyi yang menganggur lama.
+    fn reap_idle(&self) -> impl Future<Output = ()> + Send;
     /// Akun yang menunggu persetujuan pemilik selagi menjawab `group`.
     fn approvals(&self, group: &str) -> Vec<String>;
     fn quota(&self, id: &str) -> impl Future<Output = Reply<Quota>> + Send;

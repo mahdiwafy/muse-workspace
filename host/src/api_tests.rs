@@ -81,7 +81,7 @@ impl View for FakeView {
 impl Engine for Fake {
     type View = FakeView;
 
-    async fn view(&self, _: &str, group: Option<&str>) -> Result<FakeView, EngineError> {
+    async fn view(&self, _: &str, group: Option<&str>, _: bool) -> Result<FakeView, EngineError> {
         self.check()?;
         if group.is_some() && !self.group_open.load(Ordering::SeqCst) {
             return Err(EngineError::GroupClosed);
@@ -159,6 +159,10 @@ impl Engine for Fake {
         std::mem::take(&mut self.pending.lock().unwrap())
     }
     async fn warm_up(&self, _: Vec<String>) {}
+    async fn show_window(&self, id: &str, _: Option<&str>) -> Result<(), EngineError> {
+        self.show_login(id).await
+    }
+    async fn reap_idle(&self) {}
     fn notify(&self, title: &str, body: &str, hash: &str) {
         self.toasts.lock().unwrap().push((title.into(), body.into(), hash.into()));
     }

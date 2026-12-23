@@ -320,6 +320,7 @@ pub fn router<E: Engine>(app: Arc<App<E>>) -> Router {
         .route("/accounts/{id}/read", post(mark_read))
         .route("/accounts/{id}/continue", post(continue_chat))
         .route("/accounts/{id}/view", get(view))
+        .route("/accounts/{id}/show", post(show_window))
         .route("/accounts/{id}/fill", post(fill_chat))
         .route("/accounts/{id}/export", post(export_chat))
         .route("/accounts/{id}/tasks", post(read_tasks))
@@ -601,6 +602,27 @@ async fn remove_account<E: Engine>(State(app): Shared<E>, Path(id): Path<String>
 }
 
 async fn peer_list<E: Engine>(State(app): Shared<E>) -> Json<HashMap<String, Value>> {
+    // Peers dibaca saat diminta saja, bukan dipolling di latar.
+    for (id, snapshot) in app.engine.peer_states().await {
+        let mut all = app.peers.lock().unwrap();
+        let entry = all.entry(id).or_insert_with(|| json!({"history": []}));
+        if entry["current"] != snapshot {
+            if let Some(names) = snapshot.get("names") {
+                entry["names"] = names.clone();
+                entry["activity"] = snapshot["activity"].clone();
+                entry["updated"] = json!(now_ms());
+            }
+            if entry["current"]["status"] != snapshot["status"]
+                || entry["current"]["name"] != snapshot["name"]
+            {
+                if let Some(history) = entry["history"].as_array_mut() {
+                    history.insert(0, json!({"time": now_ms(), "status": snapshot["status"], "name": snapshot["name"]}));
+                    history.truncate(40);
+                }
+            }
+            entry["current"] = snapshot;
+        }
+    }
     Json(app.peers.lock().unwrap().clone())
 }
 
@@ -727,6 +749,32 @@ async fn continue_chat<E: Engine>(State(app): Shared<E>, Path(id): Path<String>)
 }
 
 #[derive(Deserialize)]
+struct ShowBody {
+    group: Option<String>,
+}
+
+/// Mode lokal: jendela Muse asli ditampilkan di laptop, tanpa screencast.
+async fn show_window<E: Engine>(
+    State(app): Shared<E>,
+    Path(id): Path<String>,
+    local: axum::Extension<IsLocal>,
+    Json(body): Json<ShowBody>,
+) -> Outcome {
+    if !local.0.0 {
+        return Err(Failure::new(StatusCode::FORBIDDEN, "hanya_di_laptop"));
+    }
+    app.account(&id)?;
+    if let Some(group) = &body.group {
+        app.update(|d| match groups::find(d, group)?.members.contains(&id) {
+            true => Ok(()),
+            false => Err(Failure::not_found()),
+        })?;
+    }
+    app.note_login(&id, app.engine.show_window(&id, body.group.as_deref()).await)?;
+    done()
+}
+
+#[derive(Deserialize)]
 struct ViewQuery {
     group: Option<String>,
 }
@@ -736,6 +784,7 @@ async fn view<E: Engine>(
     Path(id): Path<String>,
     Query(query): Query<ViewQuery>,
     device: axum::Extension<Device>,
+    local: axum::Extension<IsLocal>,
     upgrade: WebSocketUpgrade,
 ) -> Outcome<Response> {
     app.account(&id)?;
@@ -747,7 +796,8 @@ async fn view<E: Engine>(
     }
     let device = device.id.clone();
     let size = 256 * 1024;
-    Ok(upgrade.max_message_size(size).on_upgrade(move |socket| stream(app, id, query.group, device, socket)))
+    let local = local.0.0;
+    Ok(upgrade.max_message_size(size).on_upgrade(move |socket| stream(app, id, query.group, device, local, socket)))
 }
 
 /// Gambar dikirim sebagai pesan biner, sisanya JSON.
@@ -756,9 +806,10 @@ async fn stream<E: Engine>(
     id: String,
     group: Option<String>,
     device: String,
+    local: bool,
     mut socket: WebSocket,
 ) {
-    let end = match app.note_login(&id, app.engine.view(&id, group.as_deref()).await) {
+    let end = match app.note_login(&id, app.engine.view(&id, group.as_deref(), local).await) {
         Ok(mut page) => relay(&app, &device, &mut page, &mut socket).await,
         Err(failure) => failure.1,
     };
@@ -1276,42 +1327,9 @@ pub async fn watch<E: Engine>(app: Arc<App<E>>) {
     };
     app.engine.warm_up(ids).await;
     loop {
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        tokio::time::sleep(Duration::from_secs(10)).await;
         app.check_alerts().await;
-        for (id, snapshot) in app.engine.peer_states().await {
-            let Ok(account) = app.account(&id) else { continue };
-            let notify = {
-                let mut all = app.peers.lock().unwrap();
-                let entry = all.entry(id.clone()).or_insert_with(|| json!({"history": []}));
-                let changed = entry["current"] != snapshot;
-                let notify = (snapshot["pending"] == true && entry["current"]["pending"] != true)
-                    || (snapshot["fresh"] == true && entry["current"]["fresh"] != true);
-                if changed {
-                    if let Some(names) = snapshot.get("names") {
-                        entry["names"] = names.clone();
-                        entry["activity"] = snapshot["activity"].clone();
-                        entry["updated"] = json!(now_ms());
-                    }
-                    if entry["current"]["status"] != snapshot["status"]
-                        || entry["current"]["name"] != snapshot["name"]
-                    {
-                        if let Some(history) = entry["history"].as_array_mut() {
-                            history.insert(0, json!({"time": now_ms(), "status": snapshot["status"], "name": snapshot["name"]}));
-                            history.truncate(40);
-                        }
-                    }
-                    entry["current"] = snapshot;
-                }
-                notify
-            };
-            if notify {
-                app.notify(
-                    &format!("{} · Muse Network", account.alias),
-                    "Ada aktivitas atau permintaan baru untuk ditinjau.",
-                    &format!("peers={id}"),
-                );
-            }
-        }
+        app.engine.reap_idle().await;
         app.check_vpn_requests().await;
     }
 }
