@@ -4,6 +4,10 @@ Semua perubahan penting Muse Workspace dicatat di sini. Susunannya mengikuti [Ke
 
 ## Belum dirilis
 
+## [0.7.4] - 2026-12-23
+
+- Perbaiki menu dan halaman akun blank putih: panel kini selalu dibuat sebelum webview akun mana pun, sehingga halaman akun selalu berada di atas panel (urutan z-order child webview mengikuti urutan pembuatan; show/hide tidak mengubahnya). Kelas CSS `covered` yang terbalik juga diperbaiki: animasi masuk menu tidak lagi dijeda pada opacity 0 saat menu dibuka.
+
 ## [0.7.3] - 2026-12-23
 
 - Pindah akun kini seketika: dua akun terakhir dipakai tetap hidup selama aplikasi jalan (tidak ditutup setelah 90 detik), akun kedua dimuat di latar beberapa detik setelah aplikasi mulai, dan perpindahan cukup menukar visibilitas halaman yang sudah hidup tanpa menunggu halaman siap. Pemberesan obrolan berjalan di latar setelah tampil; routing grup dan VPN per akun tidak berubah.

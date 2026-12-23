@@ -62,7 +62,10 @@ function tellLayout() {
   if (!embedded) return;
   const tab = document.body.dataset.tab;
   const covered = tab !== 'chat' || document.querySelector('.chat').dataset.mode !== 'asli' || $('dialog').open;
-  document.body.classList.toggle('covered', covered);
+  // Kelas CSS 'covered' berarti area kanan panel tertutup halaman akun
+  // (tab chat mode asli tanpa dialog), kebalikan dari flag host di atas:
+  // host covered=true justru berarti panel tampil penuh dan akun disembunyikan.
+  document.body.classList.toggle('covered', !covered);
   fetch('/api/ui/layout', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ covered, folded: $('app').classList.contains('folded') }),

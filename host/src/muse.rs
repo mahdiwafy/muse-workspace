@@ -330,9 +330,19 @@ impl MuseEngine {
         Ok(())
     }
 
-    /// Membuka panel akun di jendela utama (dari tray / klik ikon), bukan browser terpisah.
-    pub fn open_panel(&self, code: &str, tab: &str) {
-        let Ok(win) = self.main_window() else { return };
+    /// Membuat panel sebagai child webview pertama jendela utama, tanpa menampilkannya.
+    ///
+    /// Urutan z-order child webview di Windows mengikuti urutan pembuatan
+    /// (yang terakhir dibuat paling atas) dan show/hide tidak mengubahnya.
+    /// Panel harus dibuat sebelum akun mana pun agar halaman akun selalu
+    /// menimpa area kanan panel; bila panel dibuat belakangan, panel penuh
+    /// menutupi halaman akun dan area kanan terlihat blank putih.
+    pub fn prepare_panel(&self, code: &str) {
+        self.ensure_panel(code, "akun");
+    }
+
+    fn ensure_panel(&self, code: &str, tab: &str) -> Option<Window> {
+        let win = self.main_window().ok()?;
         match self.app.get_webview("panel") {
             Some(panel) => {
                 let _ = panel.eval(format!("go({tab:?})"));
@@ -359,11 +369,17 @@ impl MuseEngine {
                 if let Err(e) = win.add_child(builder, LogicalPosition::new(0.0, 0.0), LogicalSize::new(w, h))
                 {
                     eprintln!("panel gagal dibuka: {e}");
-                    return;
+                    return None;
                 }
             }
         }
         apply_layout(&self.app, &self.shell);
+        Some(win)
+    }
+
+    /// Membuka panel akun di jendela utama (dari tray / klik ikon), bukan browser terpisah.
+    pub fn open_panel(&self, code: &str, tab: &str) {
+        let Some(win) = self.ensure_panel(code, tab) else { return };
         win.unminimize().ok();
         let _ = win.show().and_then(|()| win.set_focus());
     }
@@ -374,9 +390,7 @@ impl MuseEngine {
         eprintln!("switch {kind} warm={warm} {ms:.1}ms");
         if let Some(dir) = self.profiles.parent() {
             use std::io::Write;
-            if let Ok(mut f) =
-                fs::OpenOptions::new().create(true).append(true).open(dir.join("switch.log"))
-            {
+            if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(dir.join("switch.log")) {
                 let _ = writeln!(f, "{} {kind} warm={warm} {ms:.1}", now_ms());
             }
         }
@@ -578,14 +592,11 @@ impl MuseEngine {
         let shown = self.shell.lock().unwrap().account.clone();
         let mut ranked: Vec<&String> = slots.keys().collect();
         ranked.sort_by_key(|id| std::cmp::Reverse(slots[*id].last_used_ms));
-        let warm: std::collections::HashSet<&String> =
-            ranked.iter().take(KEEP_WARM).copied().collect();
+        let warm: std::collections::HashSet<&String> = ranked.iter().take(KEEP_WARM).copied().collect();
         slots
             .iter()
             .filter(|(_, s)| s.busy == 0)
-            .min_by_key(|(id, s)| {
-                (shown.as_deref() == Some(id.as_str()), warm.contains(id), s.last_used_ms)
-            })
+            .min_by_key(|(id, s)| (shown.as_deref() == Some(id.as_str()), warm.contains(id), s.last_used_ms))
             .map(|(id, _)| id.clone())
     }
 
@@ -1933,13 +1944,9 @@ impl Engine for MuseEngine {
     }
 }
 
-
 /// Akun yang boleh ditutup reap: di luar `KEEP_WARM` terakhir dipakai,
 /// memenuhi syarat menganggur, dan tidak sedang ditampilkan.
-fn reap_candidates(
-    mut items: Vec<(String, i64, bool)>,
-    shown: Option<&str>,
-) -> Vec<String> {
+fn reap_candidates(mut items: Vec<(String, i64, bool)>, shown: Option<&str>) -> Vec<String> {
     items.sort_by_key(|(_, last_used, _)| std::cmp::Reverse(*last_used));
     items
         .into_iter()
@@ -1966,7 +1973,6 @@ mod tests {
         assert!(window.with(release).is_none());
         assert_eq!(slots.lock()[&id].last_used_ms, 0);
     }
-
 
     #[test]
     fn reap_keeps_two_most_recent_accounts() {

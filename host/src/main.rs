@@ -95,6 +95,9 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn Error>> {
         }
     });
     let first_run = !server.has_devices();
+    // Panel harus jadi child webview pertama (lihat prepare_panel) sebelum
+    // watch memanaskan akun, agar halaman akun selalu di atas panel.
+    server.engine.prepare_panel(&server.new_code());
     tauri::async_runtime::spawn(api::watch(server.clone()));
     tauri::async_runtime::spawn(async move {
         loop {
