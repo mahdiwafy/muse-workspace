@@ -163,6 +163,7 @@ impl Engine for Fake {
         self.show_login(id).await
     }
     async fn reap_idle(&self) {}
+    fn set_layout(&self, _: bool, _: bool) {}
     fn notify(&self, title: &str, body: &str, hash: &str) {
         self.toasts.lock().unwrap().push((title.into(), body.into(), hash.into()));
     }

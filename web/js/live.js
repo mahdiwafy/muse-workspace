@@ -9,12 +9,15 @@ function setMode(next) {
   const label = mode === 'asli' ? 'Mode teks' : 'Tampilan asli';
   $('mode').replaceChildren(icon(mode === 'asli' ? 'text' : 'screen'), h('span', { textContent: label }));
   $('mode').ariaLabel = $('mode').title = label;
+  $('embedded-mode').textContent = mode === 'asli' ? 'Teks' : 'Asli';
+  tellLayout();
   shown = '';
   $('chat-status').textContent = '';
   setNotice(null);
   if (chatVisible()) pollSoon();
 }
 $('mode').onclick = () => setMode(mode === 'asli' ? 'teks' : 'asli');
+$('embedded-mode').onclick = () => setMode(mode === 'asli' ? 'teks' : 'asli');
 $('with-skill').onclick = () => { if ($('composer').classList.toggle('open')) $('text').focus(); };
 
 function museViewer({ root, canvas, keys, status, type }, notice, onEnd) {
@@ -258,14 +261,14 @@ function openLiveNetwork() {
 };
 let directShown = '';
 async function openDirect(id) {
-  $('live-status').textContent = 'Membuka jendela Muse…';
+  $('live-status').textContent = 'Membuka Muse…';
   try {
     await api('POST', `/accounts/${id}/show`, {});
     if (current !== id) return;
     directShown = id;
     $('canvas').width = 0;
-    $('live-status').textContent = 'Jendela Muse terbuka langsung di laptop (resolusi penuh, tanpa siaran). Menutup jendela itu hanya menyembunyikannya.';
-    setNotice('Jendela Muse ditampilkan langsung.', 'Tampilkan lagi', () => openDirect(id));
+    $('live-status').textContent = '';
+    setNotice(null);
   } catch (e) {
     if (current !== id) return;
     directShown = '';
@@ -279,7 +282,7 @@ async function openDirect(id) {
 function openLive() {
   if (current && chatVisible()) {
     const id = current;
-    // Di laptop sendiri tampilkan jendela aslinya; screencast hanya untuk perangkat lain.
+    // Di laptop sendiri tampilkan halaman aslinya menyatu di jendela utama; screencast hanya untuk perangkat lain.
     if (state.local) { closeLive(); openDirect(id); return; }
     personalMuse.open(id, null, () => current === id && mode === 'asli' && chatVisible());
   }

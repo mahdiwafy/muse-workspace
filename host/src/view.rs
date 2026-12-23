@@ -5,7 +5,7 @@ use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::Duration;
-use tauri::WebviewWindow;
+use tauri::Webview;
 use tokio::{
     sync::{broadcast, mpsc, watch},
     task::JoinHandle,
@@ -126,7 +126,7 @@ pub struct Screen {
 }
 
 impl Screen {
-    pub fn new(win: &WebviewWindow, notes: broadcast::Sender<Event>) -> tauri::Result<Self> {
+    pub fn new(win: &Webview, notes: broadcast::Sender<Event>) -> tauri::Result<Self> {
         let (tx, frames) = watch::channel(None);
         win.with_webview(move |webview| {
             let handler = DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, args| {
@@ -162,7 +162,7 @@ impl Screen {
     }
 }
 
-fn call(win: &WebviewWindow, method: &'static str, params: &Value) {
+fn call(win: &Webview, method: &'static str, params: &Value) {
     let params = params.to_string();
     let _ = win.with_webview(move |webview| {
         let (name, params) = (CoTaskMemPWSTR::from(method), CoTaskMemPWSTR::from(params.as_str()));
@@ -193,7 +193,7 @@ const PROBE: &str = r#"JSON.stringify({
 
 /// Jendela Muse aslinya lebar, dengan panel status di samping obrolan. Setelah halaman dipersempit untuk siaran,
 /// panel itu menutupi obrolan, dan Muse tidak selalu menutupnya sendiri.
-async fn uncover(win: WebviewWindow, on_muse: fn(&WebviewWindow) -> bool) {
+async fn uncover(win: Webview, on_muse: fn(&Webview) -> bool) {
     let mut found = false;
     for _ in 0..10 {
         tokio::time::sleep(Duration::from_millis(500)).await;
@@ -217,7 +217,7 @@ const FRAME_GAP_LOCAL: Duration = Duration::from_millis(16);
 
 /// Satu penonton. `lease` menjaga jendela tetap terbuka selama disiarkan.
 pub struct LiveView<L> {
-    win: WebviewWindow,
+    win: Webview,
     frames: watch::Receiver<Option<Frame>>,
     events: mpsc::Receiver<Event>,
     /// Gambar terakhir yang belum dikonfirmasi, dan kapan boleh dikonfirmasi.
@@ -225,7 +225,7 @@ pub struct LiveView<L> {
     /// Bernilai salah setelah penonton lain mengambil alih.
     active: Box<dyn Fn() -> bool + Send + Sync>,
     tasks: [JoinHandle<()>; 2],
-    on_muse: fn(&WebviewWindow) -> bool,
+    on_muse: fn(&Webview) -> bool,
     frame_gap: Duration,
     width: u32,
     uncover: Option<JoinHandle<()>>,
@@ -236,9 +236,9 @@ pub struct LiveView<L> {
 
 impl<L: Send + 'static> LiveView<L> {
     pub fn start(
-        win: WebviewWindow,
+        win: Webview,
         screen: &Screen,
-        on_muse: fn(&WebviewWindow) -> bool,
+        on_muse: fn(&Webview) -> bool,
         active: Box<dyn Fn() -> bool + Send + Sync>,
         local: bool,
         lease: L,

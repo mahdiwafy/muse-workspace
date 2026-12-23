@@ -65,6 +65,8 @@ pub trait Engine: Send + Sync + 'static {
     fn show_window(&self, id: &str, group: Option<&str>) -> impl Future<Output = Reply<()>> + Send;
     /// Menutup jendela tersembunyi yang menganggur lama.
     fn reap_idle(&self) -> impl Future<Output = ()> + Send;
+    /// Panel lokal memberi tahu tata letak jendela utama (tab/dialog/mode teks/lipatan).
+    fn set_layout(&self, covered: bool, folded: bool);
     /// Akun yang menunggu persetujuan pemilik selagi menjawab `group`.
     fn approvals(&self, group: &str) -> Vec<String>;
     fn quota(&self, id: &str) -> impl Future<Output = Reply<Quota>> + Send;

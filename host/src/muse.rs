@@ -20,8 +20,8 @@ use std::{
     time::Duration,
 };
 use tauri::{
-    webview::{cookie::time::OffsetDateTime, Cookie, NewWindowResponse},
-    AppHandle, Manager, PhysicalPosition, PhysicalSize, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    webview::{cookie::time::OffsetDateTime, Cookie, NewWindowResponse, WebviewBuilder},
+    AppHandle, LogicalPosition, LogicalSize, Manager, Url, Webview, WebviewUrl, Window, WindowBuilder,
     WindowEvent,
 };
 use tokio::{
@@ -61,6 +61,49 @@ fn allowed(url: &Url) -> bool {
 
 fn label(id: &str) -> String {
     format!("acc-{id}")
+}
+
+/// Lebar rel navigasi + panel akun di UI panel (CSS tertanam menetapkan --panel: 340px).
+const PANEL_X: f64 = 422.0;
+const RAIL_X: f64 = 82.0;
+
+/// Tata letak jendela utama: panel web penuh di belakang, halaman akun menimpa area kanan.
+#[derive(Clone, Default)]
+struct ShellState {
+    /// Akun yang halamannya sedang ditampilkan di area kanan.
+    account: Option<String>,
+    /// Panel menutupi seluruh jendela (tab lain, mode teks, atau dialog terbuka).
+    covered: bool,
+    /// Daftar akun dilipat, halaman akun mulai setelah rel navigasi.
+    folded: bool,
+}
+
+type Shell = Arc<Mutex<ShellState>>;
+
+/// Menata ulang webview anak mengikuti ukuran jendela utama dan keadaan panel.
+fn apply_layout(app: &AppHandle, shell: &Shell) {
+    let Some(win) = app.get_window("main") else { return };
+    let (Ok(size), Ok(scale)) = (win.inner_size(), win.scale_factor()) else { return };
+    let (w, h) = (size.width as f64 / scale, size.height as f64 / scale);
+    if w < 100.0 || h < 100.0 {
+        return;
+    }
+    let state = shell.lock().unwrap().clone();
+    if let Some(panel) = app.get_webview("panel") {
+        let _ = panel.set_position(LogicalPosition::new(0.0, 0.0));
+        let _ = panel.set_size(LogicalSize::new(w, h));
+    }
+    let x = if state.folded { RAIL_X } else { PANEL_X }.min(w - 200.0);
+    for (name, view) in app.webviews() {
+        let Some(id) = name.strip_prefix("acc-") else { continue };
+        if state.account.as_deref() == Some(id) && !state.covered {
+            let _ = view.set_position(LogicalPosition::new(x, 0.0));
+            let _ = view.set_size(LogicalSize::new(w - x, h));
+            let _ = view.show();
+        } else {
+            let _ = view.hide();
+        }
+    }
 }
 
 #[derive(Default)]
@@ -139,8 +182,6 @@ impl Drop for Mark {
     }
 }
 
-type Place = (PhysicalPosition<i32>, PhysicalSize<u32>);
-
 /// Satu jendela WebView2 per akun, masing-masing dengan folder sesi sendiri.
 pub struct MuseEngine {
     app: AppHandle,
@@ -150,8 +191,7 @@ pub struct MuseEngine {
     opening: tokio::sync::Mutex<()>,
     tunnel: Arc<Tunnel>,
     network: Mutex<Routing>,
-    /// Letak jendela yang ditutup selagi terlihat, agar penggantinya muncul di tempat yang sama.
-    places: Mutex<HashMap<String, Place>>,
+    shell: Shell,
 }
 
 #[derive(Default)]
@@ -167,7 +207,7 @@ struct Routing {
 /// Menjaga jendela tetap terbuka selama dipakai.
 pub struct Lease {
     window: WindowSlot,
-    win: WebviewWindow,
+    win: Webview,
     settles_at_ms: i64,
 }
 
@@ -193,8 +233,89 @@ impl MuseEngine {
             opening: tokio::sync::Mutex::default(),
             tunnel,
             network: Mutex::default(),
-            places: Mutex::default(),
+            shell: Shell::default(),
         }
+    }
+
+    /// Satu-satunya jendela aplikasi; panel dan halaman akun adalah webview anak di dalamnya.
+    /// Dibuat tersembunyi agar akun tetap bisa berjalan di latar untuk HP.
+    fn main_window(&self) -> tauri::Result<Window> {
+        if let Some(win) = self.app.get_window("main") {
+            return Ok(win);
+        }
+        let win = WindowBuilder::new(&self.app, "main")
+            .title("muse-workspace")
+            .inner_size(1280.0, 840.0)
+            .min_inner_size(900.0, 600.0)
+            .visible(false)
+            .build()?;
+        let (app, shell) = (self.app.clone(), self.shell.clone());
+        let handle = win.clone();
+        win.on_window_event(move |event| match event {
+            // Menutup jendela hanya menyembunyikannya ke tray; sesi akun tetap hidup.
+            WindowEvent::CloseRequested { api, .. } => {
+                api.prevent_close();
+                let _ = handle.hide();
+            }
+            WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                apply_layout(&app, &shell);
+            }
+            _ => {}
+        });
+        Ok(win)
+    }
+
+    /// Menampilkan halaman akun di area kanan jendela utama, menyatu dengan panel.
+    fn present(&self, id: &str) -> Result<(), EngineError> {
+        let win = self.main_window().map_err(|_| EngineError::Timeout)?;
+        {
+            let mut shell = self.shell.lock().unwrap();
+            shell.account = Some(id.into());
+            shell.covered = false;
+        }
+        apply_layout(&self.app, &self.shell);
+        win.unminimize().ok();
+        win.show().and_then(|()| win.set_focus()).map_err(|_| EngineError::Timeout)?;
+        if let Some(view) = self.app.get_webview(&label(id)) {
+            let _ = view.set_focus();
+        }
+        Ok(())
+    }
+
+    /// Membuka panel akun di jendela utama (dari tray / klik ikon), bukan browser terpisah.
+    pub fn open_panel(&self, code: &str, tab: &str) {
+        let Ok(win) = self.main_window() else { return };
+        match self.app.get_webview("panel") {
+            Some(panel) => {
+                let _ = panel.eval(format!("go({tab:?})"));
+            }
+            None => {
+                let url = format!("http://localhost:{}/#code={code}&tab={tab}&embed=1", crate::api::PORT);
+                let builder = WebviewBuilder::new("panel", WebviewUrl::External(url.parse().expect("URL tetap")))
+                    .data_directory(self.profiles.join("_panel"))
+                    .on_navigation(|url| {
+                        url.host_str().is_some_and(|h| h == "localhost" || h == "127.0.0.1")
+                    })
+                    .on_new_window(|url, _| {
+                        if url.scheme() == "https" {
+                            let _ = open::that(url.as_str());
+                        }
+                        NewWindowResponse::Deny
+                    });
+                let (w, h) = win
+                    .inner_size()
+                    .ok()
+                    .zip(win.scale_factor().ok())
+                    .map_or((1280.0, 840.0), |(s, f)| (s.width as f64 / f, s.height as f64 / f));
+                if let Err(e) = win.add_child(builder, LogicalPosition::new(0.0, 0.0), LogicalSize::new(w, h)) {
+                    eprintln!("panel gagal dibuka: {e}");
+                    return;
+                }
+            }
+        }
+        apply_layout(&self.app, &self.shell);
+        win.unminimize().ok();
+        let _ = win.show().and_then(|()| win.set_focus());
     }
 
     async fn lease(&self, id: &str) -> Result<Lease, EngineError> {
@@ -281,7 +402,7 @@ impl MuseEngine {
                 return Err(EngineError::Network(code));
             }
         };
-        let win = match self.app.get_webview_window(&label(id)) {
+        let win = match self.app.get_webview(&label(id)) {
             Some(win) => win,
             None => {
                 if self.slots.lock().len() >= MAX_OPEN {
@@ -333,9 +454,8 @@ impl MuseEngine {
     /// Akun menganggur terlama; jendela yang sedang terlihat dipilih terakhir.
     fn idle_to_close(&self) -> Option<String> {
         let slots = self.slots.lock();
-        let visible = |id: &str| {
-            self.app.get_webview_window(&label(id)).is_some_and(|w| w.is_visible().unwrap_or(false))
-        };
+        let shown = self.shell.lock().unwrap().account.clone();
+        let visible = |id: &str| shown.as_deref() == Some(id);
         slots
             .iter()
             .filter(|(_, s)| s.busy == 0)
@@ -382,7 +502,7 @@ impl MuseEngine {
                     slot.group = Some(String::new());
                     slot.anchor = None;
                 }
-                let win = self.app.get_webview_window(&label(id));
+                let win = self.app.get_webview(&label(id));
                 if win.is_some_and(|w| w.navigate(HOME.parse().expect("URL tetap")).is_ok()) {
                     return;
                 }
@@ -393,15 +513,16 @@ impl MuseEngine {
 
     async fn close(&self, id: &str) -> Result<(), EngineError> {
         self.slots.lock().remove(id);
-        let Some(win) = self.app.get_webview_window(&label(id)) else { return Ok(()) };
-        if win.is_visible().unwrap_or(false) && !win.is_minimized().unwrap_or(true) {
-            if let (Ok(at), Ok(size)) = (win.outer_position(), win.inner_size()) {
-                self.places.lock().unwrap().insert(id.into(), (at, size));
+        {
+            let mut shell = self.shell.lock().unwrap();
+            if shell.account.as_deref() == Some(id) {
+                shell.account = None;
             }
         }
-        win.destroy().map_err(|_| EngineError::Timeout)?;
+        let Some(win) = self.app.get_webview(&label(id)) else { return Ok(()) };
+        win.close().map_err(|_| EngineError::Timeout)?;
         for _ in 0..50 {
-            if self.app.get_webview_window(&label(id)).is_none() {
+            if self.app.get_webview(&label(id)).is_none() {
                 return Ok(());
             }
             time::sleep(Duration::from_millis(100)).await;
@@ -409,19 +530,16 @@ impl MuseEngine {
         Err(EngineError::Timeout)
     }
 
-    /// Menutup jendela hanya menyembunyikannya.
+    /// Halaman akun sebagai webview anak jendela utama, tersembunyi sampai ditampilkan.
     fn build(
         &self,
         id: &str,
         notes: &broadcast::Sender<Event>,
         proxy: Option<&str>,
-    ) -> tauri::Result<WebviewWindow> {
+    ) -> tauri::Result<Webview> {
         let (links, popups) = (notes.clone(), notes.clone());
         let home = WebviewUrl::External(HOME.parse().expect("URL tetap"));
-        let mut builder = WebviewWindowBuilder::new(&self.app, label(id), home)
-            .title("muse-workspace: login Muse")
-            .inner_size(1100.0, 820.0)
-            .visible(false)
+        let mut builder = WebviewBuilder::new(label(id), home)
             .data_directory(self.profiles.join(id))
             .initialization_script(include_str!("scripts/background.js"))
             .on_navigation(move |url| {
@@ -445,28 +563,24 @@ impl MuseEngine {
         if let Some(proxy) = proxy {
             builder = builder.additional_browser_args(&net::browser_args(proxy));
         }
-        let win = builder.build()?;
-        if let Some((at, size)) = self.places.lock().unwrap().remove(id) {
-            let _ = win.set_position(at).and_then(|()| win.set_size(size));
-        }
-        let handle = win.clone();
-        win.on_window_event(move |event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = handle.hide();
-            }
-        });
-        Ok(win)
+        let win = self.main_window()?;
+        let view = win.add_child(
+            builder,
+            LogicalPosition::new(PANEL_X, 0.0),
+            LogicalSize::new(858.0, 840.0),
+        )?;
+        let _ = view.hide();
+        Ok(view)
     }
 }
 
 /// Skrip hanya boleh berjalan di muse.ai, bukan di halaman penyedia login.
-fn on_muse(win: &WebviewWindow) -> bool {
+fn on_muse(win: &Webview) -> bool {
     win.url().is_ok_and(|u| u.scheme() == "https" && u.host_str() == Some("muse.ai"))
 }
 
 /// Di luar muse.ai bisa berarti halaman login, atau halaman galat karena jaringan mati.
-fn away(win: &WebviewWindow) -> EngineError {
+fn away(win: &Webview) -> EngineError {
     match win.url() {
         Ok(url) if url.scheme() == "https" && allowed(&url) => EngineError::NeedsLogin,
         _ => EngineError::Timeout,
@@ -474,7 +588,7 @@ fn away(win: &WebviewWindow) -> EngineError {
 }
 
 /// Menjalankan skrip yang mengembalikan string JSON.
-pub async fn eval(win: &WebviewWindow, js: &str) -> Result<Value, String> {
+pub async fn eval(win: &Webview, js: &str) -> Result<Value, String> {
     let (tx, rx) = oneshot::channel();
     let tx = Mutex::new(Some(tx));
     win.eval_with_callback(js, move |raw| {
@@ -524,7 +638,7 @@ async fn ready(lease: &Lease) -> Result<Value, EngineError> {
 }
 
 /// Memanggil `quota.js` sampai hasilnya siap.
-async fn read_quota(win: &WebviewWindow) -> Result<Value, EngineError> {
+async fn read_quota(win: &Webview) -> Result<Value, EngineError> {
     for _ in 0..60 {
         if on_muse(win) {
             if let Ok(value) = eval(win, include_str!("scripts/quota.js")).await {
@@ -538,12 +652,12 @@ async fn read_quota(win: &WebviewWindow) -> Result<Value, EngineError> {
     Err(if on_muse(win) { EngineError::Timeout } else { away(win) })
 }
 
-async fn switch_chat(win: &WebviewWindow, action: &str) -> Result<(), EngineError> {
+async fn switch_chat(win: &Webview, action: &str) -> Result<(), EngineError> {
     act(win, &include_str!("scripts/main_chat.js").replace("__ACTION__", action)).await
 }
 
 /// Menjalankan skrip aksi `{ok, error}`, diulang sebentar karena halaman butuh waktu bereaksi.
-async fn act(win: &WebviewWindow, js: &str) -> Result<(), EngineError> {
+async fn act(win: &Webview, js: &str) -> Result<(), EngineError> {
     let mut last = String::new();
     let mut attempts = 25;
     // Beri panel tambahan waktu hingga 12 detik selama daftar obrolan masih dimuat.
@@ -571,19 +685,19 @@ fn read_chat(limit: usize) -> String {
     include_str!("scripts/read_chat.js").replace("__LIMIT__", &limit.to_string())
 }
 
-async fn fill(win: &WebviewWindow, text: &str, append: bool) -> Result<(), EngineError> {
+async fn fill(win: &Webview, text: &str, append: bool) -> Result<(), EngineError> {
     // Teks diganti terakhir, agar isinya tidak ikut dianggap penanda.
     let js = include_str!("scripts/send.js").replace("__APPEND__", &append.to_string());
     act(win, &js.replace("__TEXT__", &Value::from(text).to_string())).await
 }
 
-async fn submit(win: &WebviewWindow, text: &str) -> Result<(), EngineError> {
+async fn submit(win: &Webview, text: &str) -> Result<(), EngineError> {
     fill(win, text, false).await?;
     act(win, include_str!("scripts/submit.js")).await
 }
 
 /// Membaca chat apa adanya, tanpa menunggu.
-async fn read_now(win: &WebviewWindow) -> Result<Chat, EngineError> {
+async fn read_now(win: &Webview) -> Result<Chat, EngineError> {
     if !on_muse(win) {
         return Err(EngineError::NeedsLogin);
     }
@@ -603,7 +717,7 @@ fn same_chat(chat: &Chat, anchor: &Message) -> bool {
 }
 
 /// Memastikan obrolan baru sudah terbuka, agar pesan grup tidak masuk ke obrolan utama.
-async fn empty_chat(win: &WebviewWindow) -> Result<(), EngineError> {
+async fn empty_chat(win: &Webview) -> Result<(), EngineError> {
     for _ in 0..20 {
         time::sleep(Duration::from_millis(500)).await;
         if read_now(win).await.is_ok_and(|c| c.messages.is_empty()) {
@@ -918,7 +1032,7 @@ impl Engine for MuseEngine {
         };
         let mut asked = Vec::new();
         for id in ids {
-            let Some(win) = self.app.get_webview_window(&label(&id)) else { continue };
+            let Some(win) = self.app.get_webview(&label(&id)) else { continue };
             if on_muse(&win)
                 && eval(&win, include_str!("scripts/waitlist.js")).await.is_ok_and(|v| v["clicked"] == true)
             {
@@ -973,7 +1087,7 @@ impl Engine for MuseEngine {
         };
         let mut found = Vec::new();
         for id in ids {
-            let Some(win) = self.app.get_webview_window(&label(&id)) else { continue };
+            let Some(win) = self.app.get_webview(&label(&id)) else { continue };
             let Ok(chat) = read_now(&win).await else { continue };
             let lines: Vec<_> = chat
                 .messages
@@ -1029,7 +1143,7 @@ impl Engine for MuseEngine {
         let mut states = Vec::new();
         let script = include_str!("scripts/peers.js").replace("__PEER_ACTION__", "null");
         for id in ids {
-            let Some(win) = self.app.get_webview_window(&label(&id)) else { continue };
+            let Some(win) = self.app.get_webview(&label(&id)) else { continue };
             if !on_muse(&win) {
                 continue;
             }
@@ -1056,7 +1170,7 @@ impl Engine for MuseEngine {
             return Err(EngineError::InGroup);
         }
         if !background {
-            lease.win.show().and_then(|()| lease.win.set_focus()).map_err(|_| EngineError::Timeout)?;
+            self.present(id)?;
         }
         let mut js = include_str!("scripts/network_activity.js").replace("__OPEN_PANEL__", "false");
         let mut navigate = contact.is_some() || share;
@@ -1089,22 +1203,25 @@ impl Engine for MuseEngine {
             return Err(EngineError::InGroup);
         }
         lease.win.navigate(url).map_err(|_| EngineError::PageChanged)?;
-        lease.win.show().and_then(|()| lease.win.set_focus()).map_err(|_| EngineError::Timeout)
+        self.present(id)
     }
 
     async fn show_login(&self, id: &str) -> Result<(), EngineError> {
-        let lease = self.lease(id).await?;
-        lease.win.show().and_then(|()| lease.win.set_focus()).map_err(|_| EngineError::Timeout)
+        let _lease = self.lease(id).await?;
+        self.present(id)
     }
 
     async fn show_window(&self, id: &str, group: Option<&str>) -> Result<(), EngineError> {
+        // Tampilkan dulu agar halaman terlihat memuat seperti aplikasi asli;
+        // halaman tersembunyi bisa lambat bereaksi terhadap perpindahan obrolan.
+        let _lease = self.lease(id).await?;
+        self.present(id)?;
         let lease = match group {
             Some(group) => self.in_group(id, group).await?,
             None => self.personal(id, true).await?,
         };
         ready(&lease).await?;
-        lease.win.unminimize().ok();
-        lease.win.show().and_then(|()| lease.win.set_focus()).map_err(|_| EngineError::Timeout)
+        self.present(id)
     }
 
     async fn reap_idle(&self) {
@@ -1119,10 +1236,7 @@ impl Engine for MuseEngine {
                         && !s.asking
                         && now - s.last_used_ms > 5 * 60_000
                         && now - s.opened_ms > 5 * 60_000
-                        && !self
-                            .app
-                            .get_webview_window(&label(id))
-                            .is_some_and(|w| w.is_visible().unwrap_or(false))
+                        && self.shell.lock().unwrap().account.as_deref() != Some(id.as_str())
                 })
                 .map(|(id, _)| id.clone())
                 .collect()
@@ -1130,6 +1244,15 @@ impl Engine for MuseEngine {
         for id in stale {
             let _ = self.close(&id).await;
         }
+    }
+
+    fn set_layout(&self, covered: bool, folded: bool) {
+        {
+            let mut shell = self.shell.lock().unwrap();
+            shell.covered = covered;
+            shell.folded = folded;
+        }
+        apply_layout(&self.app, &self.shell);
     }
 
     async fn remove(&self, id: &str) -> Result<(), EngineError> {

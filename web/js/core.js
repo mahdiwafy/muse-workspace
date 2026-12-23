@@ -49,6 +49,19 @@ const ERRORS = {
   dipindah: 'Tampilan ini sedang dibuka di tempat lain.',
 };
 
+// Panel tertanam di jendela aplikasi: halaman akun menimpa area kanan, jadi tata letak dilaporkan ke host.
+const embedded = new URLSearchParams(location.hash.slice(1)).get('embed') === '1' || localStorage.getItem('embed') === '1';
+if (embedded) { localStorage.setItem('embed', '1'); document.body.classList.add('embedded'); }
+function tellLayout() {
+  if (!embedded) return;
+  const tab = document.body.dataset.tab;
+  const covered = !(tab === 'akun' || tab === 'chat') || document.querySelector('.chat').dataset.mode !== 'asli' || $('dialog').open;
+  fetch('/api/ui/layout', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ covered, folded: $('app').classList.contains('folded') }),
+  }).catch(() => {});
+}
+
 let state = { accounts: [], skills: [], devices: [], groups: [], prompts: [], agents: [], network: { enabled: false, kind: 'wireguard', country: 'US' }, account_networks: {}, mute: false, local: false };
 let current = localStorage.getItem('akun');
 let tagFilter = null;
@@ -110,6 +123,7 @@ function go(tab) {
   }
   resumeLive();
   pollGroup();
+  tellLayout();
 }
 const wide = matchMedia('(min-width: 860px)');
 const chatVisible = () => document.visibilityState === 'visible' && document.body.dataset.screen === 'siap' &&
@@ -138,7 +152,9 @@ function ask({ title, ok, danger, body, submit }) {
     }
   };
   $('dialog').showModal();
+  tellLayout();
 }
+$('dialog').addEventListener('close', tellLayout);
 $('dialog-cancel').onclick = () => $('dialog').close();
 
 function field(label, props = {}, tag = 'input') {
@@ -151,6 +167,7 @@ function fold(hidden) {
   $('app').classList.toggle('folded', hidden);
   $('fold').ariaExpanded = String(!hidden);
   $('fold').title = $('fold').ariaLabel = hidden ? 'Tampilkan daftar akun' : 'Sembunyikan daftar akun';
+  tellLayout();
 }
 $('fold').onclick = () => {
   fold(!$('app').classList.contains('folded'));

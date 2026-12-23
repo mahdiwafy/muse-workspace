@@ -54,12 +54,11 @@ fn toast(title: &str, body: &str, hash: &str) {
     }
 }
 
-/// Membuka web dengan kode sekali pakai, agar browser di laptop langsung terhubung.
+/// Membuka panel akun di jendela utama aplikasi, menyatu dengan halaman Muse.
 fn open_web(app: &AppHandle, tab: &str) {
-    let code = app.state::<Server>().new_code();
-    if let Err(e) = open::that(format!("http://localhost:{PORT}/#code={code}&tab={tab}")) {
-        eprintln!("gagal membuka browser: {e}");
-    }
+    let server = app.state::<Server>();
+    let code = server.new_code();
+    server.engine.open_panel(&code, tab);
 }
 
 /// Nama laptop ini di Tailscale, misalnya `laptop.contoh.ts.net`.

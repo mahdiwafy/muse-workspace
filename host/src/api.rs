@@ -321,6 +321,7 @@ pub fn router<E: Engine>(app: Arc<App<E>>) -> Router {
         .route("/accounts/{id}/continue", post(continue_chat))
         .route("/accounts/{id}/view", get(view))
         .route("/accounts/{id}/show", post(show_window))
+        .route("/ui/layout", post(ui_layout))
         .route("/accounts/{id}/fill", post(fill_chat))
         .route("/accounts/{id}/export", post(export_chat))
         .route("/accounts/{id}/tasks", post(read_tasks))
@@ -753,7 +754,26 @@ struct ShowBody {
     group: Option<String>,
 }
 
-/// Mode lokal: jendela Muse asli ditampilkan di laptop, tanpa screencast.
+#[derive(Deserialize)]
+struct LayoutBody {
+    covered: bool,
+    folded: bool,
+}
+
+/// Panel tertanam memberi tahu tata letak jendela utama agar halaman akun tidak menutupi dialog/tab lain.
+async fn ui_layout<E: Engine>(
+    State(app): Shared<E>,
+    local: axum::Extension<IsLocal>,
+    Json(body): Json<LayoutBody>,
+) -> Outcome {
+    if !local.0.0 {
+        return Err(Failure::new(StatusCode::FORBIDDEN, "hanya_di_laptop"));
+    }
+    app.engine.set_layout(body.covered, body.folded);
+    done()
+}
+
+/// Mode lokal: halaman Muse asli ditampilkan menyatu di jendela utama, tanpa screencast.
 async fn show_window<E: Engine>(
     State(app): Shared<E>,
     Path(id): Path<String>,

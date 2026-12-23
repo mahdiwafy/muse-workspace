@@ -187,7 +187,7 @@ async function refreshMany(accounts) {
 
 async function login(id) {
   await api('POST', `/accounts/${id}/login`);
-  toast('Jendela Muse terbuka di laptop.');
+  toast('Muse terbuka di jendela utama.');
   if (waitingLogin.has(id) || state.accounts.find((a) => a.id === id)?.logged_in) return;
   waitingLogin.add(id);
   renderAccounts();
@@ -203,7 +203,7 @@ async function login(id) {
         pollSoon();
       }
       resumeGroupView(id);
-      toast(`${a.alias} berhasil login. Jendela di laptop boleh ditutup.`);
+      toast(`${a.alias} berhasil login.`);
       return;
     } catch (e) {
       if (e.code !== 'perlu_login' && e.code !== 'waktu_habis' && e.code !== 'halaman_berubah') break;
