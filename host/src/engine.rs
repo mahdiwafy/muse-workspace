@@ -25,6 +25,9 @@ pub enum EngineError {
     GroupClosed,
     /// Halaman berpindah ke obrolan lain selagi jawaban grup ditunggu.
     Moved,
+    /// Obrolan sampingan grup tidak terbukti terbuka (halaman masih/terduga obrolan utama),
+    /// jadi pesan grup sengaja tidak dikirim agar tidak salah tempat.
+    MainChat,
     /// Pesan terkirim dari halaman, tetapi Muse tidak mulai menjawab.
     NoReaction,
     /// Jalur VPN tidak siap, jadi Muse sengaja tidak dibuka.
@@ -45,6 +48,16 @@ pub struct Message {
     pub text: String,
 }
 
+/// Penanda obrolan sampingan grup yang tersimpan, untuk dibuka lagi.
+#[derive(Debug, Clone, Default)]
+pub struct GroupSideChat {
+    pub anchor: Option<Message>,
+    /// Judul terakhir yang terverifikasi; kosong pada entri lama.
+    pub title: String,
+    /// Penanda ini terbukti berasal dari obrolan sampingan, bukan obrolan utama.
+    pub verified_side: bool,
+}
+
 pub struct ActivityAlert {
     pub account: String,
     pub group: Option<String>,
@@ -60,7 +73,12 @@ pub trait Engine: Send + Sync + 'static {
 
     /// Menyiarkan halaman akun. Penonton baru menggantikan yang lama.
     /// Dengan `group`, yang disiarkan obrolan grup itu, dan hanya bila masih terbuka.
-    fn view(&self, id: &str, group: Option<&str>, local: bool) -> impl Future<Output = Reply<Self::View>> + Send;
+    fn view(
+        &self,
+        id: &str,
+        group: Option<&str>,
+        local: bool,
+    ) -> impl Future<Output = Reply<Self::View>> + Send;
     /// Menampilkan jendela akun asli di laptop (mode lokal, tanpa screencast).
     fn show_window(&self, id: &str, group: Option<&str>) -> impl Future<Output = Reply<()>> + Send;
     /// Menutup jendela tersembunyi yang menganggur lama.
@@ -92,10 +110,24 @@ pub trait Engine: Send + Sync + 'static {
         &self,
         id: &str,
         group: &str,
+        title: &str,
         text: &str,
         fresh: &str,
-        saved: Option<Message>,
+        saved: Option<GroupSideChat>,
     ) -> impl Future<Output = Reply<(String, Option<Message>)>> + Send;
+    /// Mengirim satu pesan ke obrolan sampingan grup yang sama dengan `ask`, tanpa menunggu
+    /// jawabannya selesai. Hasilnya penanda pesan terkirim untuk disimpan, bila sempat terbaca.
+    /// `files` lampiran `[{name, type, data}]` berisi base64, atau `null`/kosong.
+    fn group_send(
+        &self,
+        id: &str,
+        group: &str,
+        title: &str,
+        text: &str,
+        fresh: &str,
+        saved: Option<GroupSideChat>,
+        files: &serde_json::Value,
+    ) -> impl Future<Output = Reply<Option<Message>>> + Send;
     /// Kejadian baru pada akun yang jendelanya terbuka dan tidak sedang dilihat.
     fn alerts(&self) -> impl Future<Output = Vec<ActivityAlert>> + Send;
     /// Membuka akun di latar belakang agar dapat dipantau, sebanyak yang muat.
@@ -131,10 +163,13 @@ pub trait Engine: Send + Sync + 'static {
     /// Foto avatar dari jendela yang sudah terbuka; tidak membuka akun baru.
     fn avatar(&self, id: &str) -> impl Future<Output = Option<String>> + Send;
     /// Membaca tombol yang ditawarkan Muse di obrolan utama, atau menekan satu bila `click` bukan null.
+    /// Dengan `here`, tombol dibaca/ditekan di obrolan yang sedang terbuka (mis. obrolan
+    /// sampingan grup) tanpa memindahkan halaman ke obrolan utama.
     fn actions(
         &self,
         id: &str,
         click: &serde_json::Value,
+        here: bool,
     ) -> impl Future<Output = Reply<serde_json::Value>> + Send;
     /// Mengirim pesan beserta lampiran `[{name, type, data}]` berisi base64.
     fn send_files(

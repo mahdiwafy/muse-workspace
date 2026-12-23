@@ -20,7 +20,7 @@ $('mode').onclick = () => setMode(mode === 'asli' ? 'teks' : 'asli');
 $('embedded-mode').onclick = () => setMode(mode === 'asli' ? 'teks' : 'asli');
 $('with-skill').onclick = () => { if ($('composer').classList.toggle('open')) $('text').focus(); };
 
-function museViewer({ root, canvas, keys, status, type }, notice, onEnd) {
+function museViewer({ root, canvas, keys, status, type, dprCap }, notice, onEnd) {
   let connection = null;
   let request = null;
   let reconnectTimer;
@@ -44,7 +44,7 @@ function museViewer({ root, canvas, keys, status, type }, notice, onEnd) {
     const { clientWidth: w, clientHeight: h } = root;
     if (!connection || !w || !h) return;
     Object.assign(connection, { w, h });
-    tell({ t: 'size', w, h, dpr: devicePixelRatio });
+    tell({ t: 'size', w, h, dpr: Math.min(devicePixelRatio, dprCap ?? devicePixelRatio) });
   }
 
   function connect(selection) {

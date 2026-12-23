@@ -337,7 +337,7 @@ function peerActions() {
       const chat = peerChat;
       e.target.disabled = true;
       try {
-        await api('POST', `/accounts/${id}/actions/click`, { title, label });
+        await api('POST', `/accounts/${id}/actions/click`, { title, label, here: true });
       } finally {
         chat.actions.delete(id);
         if (chat === peerChat) { pollGroup(); renderPeerMessages(); }
@@ -363,7 +363,7 @@ async function loadPeerActions(g, chat) {
   // Halaman anggota yang sedang meninjau undangan tidak boleh dipindahkan.
   if (id === chat.connecting) return;
   try {
-    chat.actions.set(id, await api('POST', `/accounts/${id}/actions`));
+    chat.actions.set(id, await api('POST', `/accounts/${id}/actions`, { here: true, group_id: g.id }));
   } catch {
     chat.actions.delete(id);
   }
@@ -436,7 +436,7 @@ async function loadPeerChat(g, run) {
   const chat = peerChat;
   const leader = chatLeader(g);
   const stale = () => run !== groupRun || chat !== peerChat;
-  const known = (await api('GET', '/network/peers'))[leader.id]?.names ?? [];
+  const known = (await api('GET', '/network/peers' + (chat.names.length ? '' : '?fresh=1')))[leader.id]?.names ?? [];
   if (stale()) return;
   if (known.length && known.join() !== chat.names.join()) {
     chat.names = known;
@@ -520,16 +520,16 @@ function renderMemberGrid(g) {
     if (!account) face.querySelector('i').remove();
     const heading = h('h3', { textContent: name, title: name });
     const progress = h('span', { className: 'group-progress meta', role: 'status' });
-    const history = h('div', { className: 'group-tile-text', tabIndex: 0, ariaLabel: `Percakapan ${name}`, hidden: Boolean(account) });
+    const history = h('div', { className: 'group-tile-text', tabIndex: 0, ariaLabel: `Percakapan ${name}`, hidden: Boolean(account) && !state.local });
     const noticeText = h('p', {});
     const noticeAction = h('button', { type: 'button' });
     const note = h('div', { className: 'notice group-tile-note', role: 'status', hidden: true }, noticeText, noticeAction);
-    const hint = h('p', { role: 'status', textContent: 'Halaman Muse terbuka saat akun mulai menjawab.' });
+    const hint = h('p', { role: 'status', textContent: state.local ? 'Mode teks. Buka Muse untuk melihat halaman aslinya.' : 'Halaman Muse terbuka saat akun mulai menjawab.' });
     const placeholder = h('div', { className: 'group-muse-placeholder' }, icon('screen'), hint,
       h('button', { type: 'button', textContent: 'Buka Muse', onclick: () => openGroupMember(id) }));
-    const area = h('div', { className: 'group-tile-view', hidden: !account }, placeholder);
+    const area = h('div', { className: 'group-tile-view', hidden: !account || state.local }, placeholder);
     const toggle = account ? h('button', {
-      type: 'button', textContent: 'Mode teks', ariaLabel: `Mode teks ${name}`, onclick: () => {
+      type: 'button', textContent: state.local ? 'Buka Muse' : 'Mode teks', ariaLabel: `${state.local ? 'Buka Muse' : 'Mode teks'} ${name}`, onclick: () => {
         const tile = groupTiles.get(id);
         if (tile.textMode) {
           closeGroupMember(tile);
@@ -550,7 +550,7 @@ function renderMemberGrid(g) {
       noticeAction.hidden = !action;
       if (action) Object.assign(noticeAction, { textContent: label, onclick: guard(action) });
     };
-    const tile = { id, name, history, area, placeholder, hint, toggle, notice, progress, viewer: null, waitingLogin: false, textMode: false };
+    const tile = { id, name, history, area, placeholder, hint, toggle, notice, progress, viewer: null, waitingLogin: false, textMode: Boolean(account) && state.local };
     progress.onclick = () => {
       closeGroupMember(tile, Boolean(tile.toggle));
       readGroupReply(tile);
@@ -643,6 +643,7 @@ function openGroupMember(id, automatic = false) {
     return;
   }
   groupTranscript = false;
+  tile.textMode = false;
   showGroupLayout();
   const canvas = h('canvas', { role: 'img', ariaLabel: `Halaman Muse ${tile.name}` });
   const keys = h('textarea', {
@@ -657,7 +658,7 @@ function openGroupMember(id, automatic = false) {
   tile.toggle.textContent = 'Mode teks';
   tile.toggle.ariaLabel = `Mode teks ${tile.name}`;
   tile.waitingLogin = false;
-  tile.viewer = museViewer({ root: tile.area, canvas, keys, status, type }, tile.notice, (_, code) => {
+  tile.viewer = museViewer({ root: tile.area, canvas, keys, status, type, dprCap: 1 }, tile.notice, (_, code) => {
     closeGroupMember(tile);
     if (code === 'perlu_login') {
       tile.waitingLogin = true;
@@ -698,7 +699,8 @@ function resumeGroupView(id) {
 }
 
 function openFirstGroupViews(asked) {
-  if (networkTab || groupTranscript || asked < 0 || !wide.matches || !groupVisible()) return;
+  // Di laptop tile mulai mode teks; screencast hanya dibuka atas klik pemilik.
+  if (state.local || networkTab || groupTranscript || asked < 0 || !wide.matches || !groupVisible()) return;
   const active = new Set(groupHistory.slice(asked + 1)
     .filter((m) => m.status === 'answering' || m.status === 'done').map((m) => m.account_id));
   for (const tile of groupTiles.values()) {
@@ -806,10 +808,13 @@ function pollGroup() {
   if (groupId && groupVisible()) loadGroup(groupRun);
 }
 async function loadGroup(run) {
+  // Tab tersembunyi tidak dipolling; visibilitychange memulai lagi lewat pollGroup.
+  if (document.hidden) return;
   let wait = 2000;
   try {
     if (networkTab) {
-      wait = 4000;
+      // Tanpa kiriman menunggu, transkrip cukup diperiksa tiap 15 detik.
+      wait = peerChat.pending ? 4000 : 15000;
       $('group-stop').hidden = true;
       $('group-send').hidden = false;
       $('smart-final').hidden = true;
@@ -892,7 +897,7 @@ $('group-composer').onsubmit = guard(async (e) => {
     renderPeerFiles();
     renderPeerMessages();
     try {
-      await api('POST', `/accounts/${leader.id}/network/send`, { to, text: text.trim(), files });
+      await api('POST', `/accounts/${leader.id}/network/send`, { group_id: id, to, text: text.trim(), files });
       if (chat === peerChat) pollGroup();
     } catch (e2) {
       // Gagal: teks dan lampiran dikembalikan ke kolom tulis.

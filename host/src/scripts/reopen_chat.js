@@ -1,8 +1,10 @@
 // Membuka ulang obrolan sampingan lama lewat pencarian panel, agar satu grup memakai satu obrolan.
-// __QUERY__ potongan pesan penanda, __INDEX__ baris hasil keberapa yang diklik (-1 = bersihkan pencarian).
+// __QUERY__ potongan pesan penanda atau judul persis, __INDEX__ baris hasil keberapa yang diklik
+// (-1 = bersihkan pencarian), __EXACT__ true berarti hanya baris berjudul persis __QUERY__.
 (() => {
   const query = __QUERY__;
   const index = __INDEX__;
+  const exact = __EXACT__;
   const find = (id) => document.querySelector(`[data-testid="${id}"]`);
   if (document.querySelector('[data-testid="native-auth-access-pane"], input[type="password"]')) {
     return JSON.stringify({ ok: false, state: 'login' });
@@ -35,12 +37,14 @@
     setValue(query);
     return JSON.stringify({ ok: false, state: 'searching' });
   }
+  const clean = (t) => (t || '').replace(/[\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim();
   const rows = [...panel.querySelectorAll('button, [role="button"], a')].filter((b) => {
     if (b.disabled || b.closest('[data-testid="hatch-chat-search-field"]')) return false;
     const text = b.textContent.trim();
     if (!text) return false;
     if (/^(new side chat|obrolan sampingan baru|main chat|obrolan utama)$/i.test(text)) return false;
     if (b.dataset.testid === 'hatch-thread-row' || b.dataset.testid === 'hatch-chat-compose') return false;
+    if (exact && clean(text.split('\n')[0]) !== clean(query)) return false;
     return b.getBoundingClientRect().width > 0;
   });
   if (!rows.length) return JSON.stringify({ ok: false, state: 'none' });

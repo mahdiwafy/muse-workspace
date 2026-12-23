@@ -79,5 +79,7 @@ body:not([data-tab=chat]) #fold { display: none; }
 
 /* Panel tertanam: lebar panel tetap agar host tahu posisi halaman akun (82 + 340). */
 body.embedded { --panel: 340px; }
+/* Area panel tertutup halaman akun: animasinya dijeda agar tidak membakar CPU di belakang. */
+body.covered :is(*, *::before, *::after) { animation-play-state: paused !important; }
 #embedded-mode { display: none; }
 body.embedded #embedded-mode { display: inline-flex; font-size: .78rem; padding: 6px 8px; white-space: nowrap; }

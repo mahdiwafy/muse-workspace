@@ -106,6 +106,13 @@ pub struct Data {
 pub struct GroupChat {
     pub anchor_id: String,
     pub anchor_text: String,
+    /// Judul obrolan sampingan, sama dengan nama grup saat terakhir diverifikasi.
+    #[serde(default)]
+    pub title: String,
+    /// Hanya benar setelah pengiriman terbukti mendarat di obrolan sampingan, bukan obrolan utama.
+    /// Entri lama tanpa tanda ini tidak tepercaya: penandanya bisa saja berada di obrolan utama.
+    #[serde(default)]
+    pub verified_side: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]

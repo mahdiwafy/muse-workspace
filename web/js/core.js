@@ -42,6 +42,8 @@ const ERRORS = {
   dipakai_grup: 'Akun ini sedang menjawab untuk grup. Tunggu sampai selesai.',
   obrolan_grup_tertutup: 'Obrolan grup di akun ini sudah ditutup. Kirim pesan baru ke grup untuk memulainya lagi.',
   obrolan_berpindah: 'Halaman Muse berpindah ke obrolan lain sebelum jawabannya selesai. Kirim lagi.',
+  obrolan_utama: 'Obrolan sampingan grup belum terbukti terbuka, jadi pesan tidak dikirim agar tidak masuk obrolan utama. Coba lagi.',
+  grup_diperlukan: 'Grup asal pesan tidak diketahui. Buka grupnya lalu kirim lagi.',
   kurang_jawaban: 'Tidak disimpulkan karena jawaban yang masuk kurang dari dua.',
   dihentikan: 'Dihentikan.',
   terputus: 'Terputus karena muse-workspace dimatikan.',
@@ -60,6 +62,7 @@ function tellLayout() {
   if (!embedded) return;
   const tab = document.body.dataset.tab;
   const covered = tab !== 'chat' || document.querySelector('.chat').dataset.mode !== 'asli' || $('dialog').open;
+  document.body.classList.toggle('covered', covered);
   fetch('/api/ui/layout', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ covered, folded: $('app').classList.contains('folded') }),

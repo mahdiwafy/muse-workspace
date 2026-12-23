@@ -35,7 +35,9 @@
   // Saat mengekspor, pesan tanpa teks tetap dicatat agar tidak hilang tanpa jejak.
   const whole = __LIMIT__ > 1000;
   const messages = [];
-  for (const e of log.querySelectorAll('[data-message-item]')) {
+  // Potong dulu sebelum mengekstrak teks: obrolan panjang tidak perlu dibaca seluruhnya.
+  const items = [...log.querySelectorAll('[data-message-item]')];
+  for (const e of whole ? items : items.slice(-__LIMIT__)) {
     const text = textOf(e) || (e.querySelector('[data-hatch-thread-media], img') ? '[Gambar]' : whole ? '[Lampiran]' : '');
     if (text) messages.push({ id: e.dataset.messageId ?? '', role: e.dataset.messageRole === 'user' ? 'user' : 'assistant', text });
   }

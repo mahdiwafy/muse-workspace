@@ -50,6 +50,10 @@ struct Fake {
     network: Mutex<AppliedNetwork>,
     toasts: Mutex<Vec<(String, String, String)>>,
     cookies_set: Mutex<Vec<(String, Vec<SavedCookie>)>>,
+    /// Akun yang dipindah ke obrolan utama.
+    main_chats: Mutex<Vec<String>>,
+    /// (akun, grup, judul, pesan lanjutan, pesan bila obrolan baru)
+    group_sent: Mutex<Vec<(String, String, String, String, String)>>,
 }
 
 impl Fake {
@@ -112,7 +116,15 @@ impl Engine for Fake {
         self.sent.lock().unwrap().push(text.into());
         Ok(())
     }
-    async fn ask(&self, id: &str, _: &str, text: &str, fresh: &str, _: Option<crate::engine::Message>) -> Result<(String, Option<crate::engine::Message>), EngineError> {
+    async fn ask(
+        &self,
+        id: &str,
+        _: &str,
+        _: &str,
+        text: &str,
+        fresh: &str,
+        _: Option<crate::engine::GroupSideChat>,
+    ) -> Result<(String, Option<crate::engine::Message>), EngineError> {
         self.asked.lock().unwrap().push((id.into(), text.into(), fresh.into()));
         if self.slow.load(Ordering::SeqCst) {
             std::future::pending::<()>().await;
@@ -120,7 +132,31 @@ impl Engine for Fake {
         if self.silent.lock().unwrap().as_deref() == Some(id) {
             return Err(EngineError::NeedsLogin);
         }
-        Ok((format!("jawaban ke-{}", self.asked.lock().unwrap().len()), None))
+        let anchor = Message { id: "penanda".into(), role: "user".into(), text: text.into() };
+        Ok((format!("jawaban ke-{}", self.asked.lock().unwrap().len()), Some(anchor)))
+    }
+    async fn group_send(
+        &self,
+        id: &str,
+        group: &str,
+        title: &str,
+        text: &str,
+        fresh: &str,
+        _: Option<crate::engine::GroupSideChat>,
+        files: &Value,
+    ) -> Result<Option<Message>, EngineError> {
+        self.check()?;
+        if let Some(name) = files[0]["name"].as_str() {
+            self.shown.lock().unwrap().push(format!("berkas:{name}"));
+        }
+        self.group_sent.lock().unwrap().push((
+            id.into(),
+            group.into(),
+            title.into(),
+            text.into(),
+            fresh.into(),
+        ));
+        Ok(Some(Message { id: "penanda-grup".into(), role: "user".into(), text: text.into() }))
     }
     async fn set_network(&self, routes: net::Routes) {
         let show = |p: Plan| match p.route {
@@ -172,7 +208,8 @@ impl Engine for Fake {
     async fn new_chat(&self, _: &str) -> Result<(), EngineError> {
         self.check()
     }
-    async fn main_chat(&self, _: &str) -> Result<(), EngineError> {
+    async fn main_chat(&self, id: &str) -> Result<(), EngineError> {
+        self.main_chats.lock().unwrap().push(id.into());
         Ok(())
     }
     async fn glance(&self) -> Vec<(String, Value)> {
@@ -198,7 +235,7 @@ impl Engine for Fake {
     async fn avatar(&self, _: &str) -> Option<String> {
         Some("data:image/webp;base64,AAAA".into())
     }
-    async fn actions(&self, _: &str, click: &Value) -> Result<Value, EngineError> {
+    async fn actions(&self, _: &str, click: &Value, _: bool) -> Result<Value, EngineError> {
         self.check()?;
         if !click.is_null() {
             self.shown.lock().unwrap().push(format!("klik:{}", click["label"].as_str().unwrap_or_default()));
@@ -1263,23 +1300,45 @@ async fn damaged_vpn_settings_still_block_direct_access() {
 #[tokio::test]
 async fn peer_chat_and_send_go_through_the_leader_account() {
     let c = Client::new().await;
-    let id = c.add("Ketua").await;
+    let (group_id, ids) = group(&c, "network").await;
+    let id = &ids[0];
     let chat = c.post(&format!("/api/accounts/{id}/network/chat"), json!({ "contact": "Riset" })).await;
     assert_eq!(chat.json()["messages"][0]["text"], "SIAP");
     let path = format!("/api/accounts/{id}/network/send");
-    for bad in [json!({ "to": [], "text": "Halo" }), json!({ "to": ["a\nb"], "text": "Halo" })] {
-        assert_eq!(c.post(&path, bad).await.status, 400);
+    for bad in [
+        json!({ "group_id": group_id, "to": [], "text": "Halo" }),
+        json!({ "group_id": group_id, "to": ["a\nb"], "text": "Halo" }),
+        // Tanpa grup asal, pesan ditolak: tidak ada jalur cadangan ke obrolan utama.
+        json!({ "to": ["Riset"], "text": "Halo" }),
+    ] {
+        let reply = c.post(&path, bad.clone()).await;
+        assert_eq!(reply.status, 400, "{bad} -> {}", reply.json());
     }
+    let bad = json!({ "group_id": "tidak-ada", "to": ["Riset"], "text": "Halo" });
+    assert_eq!(c.post(&path, bad).await.status, 404);
+    // Bukan anggota grup tidak boleh menjadi ketua pengirim.
+    let outsider = c.add("Luar").await;
+    let bad = json!({ "group_id": group_id, "to": ["Riset"], "text": "Halo" });
+    assert_eq!(c.post(&format!("/api/accounts/{outsider}/network/send"), bad).await.status, 400);
+    assert!(c.app.engine.group_sent.lock().unwrap().is_empty());
+    let good = json!({ "group_id": group_id, "to": ["Riset", "Tulis"], "text": "Halo tim" });
+    assert_eq!(c.post(&path, good).await.status, 200);
+    let sent = c.app.engine.group_sent.lock().unwrap()[0].clone();
+    assert_eq!((sent.0.as_str(), sent.1.as_str(), sent.2.as_str()), (id.as_str(), group_id.as_str(), "Tim"));
+    assert!(sent.3.contains("Muse milik: Riset, Tulis.") && sent.3.ends_with("\n\nHalo tim"));
+    // Routing grup tidak pernah memindah ketua ke obrolan utama, dan pemetaannya terverifikasi.
+    assert!(c.app.engine.main_chats.lock().unwrap().is_empty());
     assert!(c.app.engine.sent.lock().unwrap().is_empty());
-    assert_eq!(c.post(&path, json!({ "to": ["Riset", "Tulis"], "text": "Halo tim" })).await.status, 200);
-    let sent = c.app.engine.sent.lock().unwrap()[0].clone();
-    assert!(sent.contains("Muse milik: Riset, Tulis.") && sent.ends_with("\n\nHalo tim"));
+    let data = c.app.data.lock().unwrap();
+    let chat = &data.group_chats[&format!("{group_id}|{id}")];
+    assert!(chat.verified_side && chat.title == "Tim" && chat.anchor_id == "penanda-grup");
 }
 
 #[tokio::test]
 async fn group_chat_handles_files_buttons_and_avatars() {
     let c = Client::new().await;
-    let id = c.add("Ketua").await;
+    let (group_id, ids) = group(&c, "network").await;
+    let id = &ids[0];
     let base = format!("/api/accounts/{id}");
     let file = c
         .post(
@@ -1289,15 +1348,53 @@ async fn group_chat_handles_files_buttons_and_avatars() {
         .await;
     assert_eq!(file.json()["name"], "a.txt");
     let send = format!("{base}/network/send");
-    let bad = json!({ "to": ["Riset"], "text": "", "files": [{ "name": "../a", "data": "aGk=" }] });
+    let bad = json!({ "group_id": group_id, "to": ["Riset"], "text": "", "files": [{ "name": "../a", "data": "aGk=" }] });
     assert_eq!(c.post(&send, bad).await.status, 400);
-    let good = json!({ "to": ["Riset"], "text": "", "files": [{ "name": "a.txt", "data": "aGk=" }] });
+    let good = json!({ "group_id": group_id, "to": ["Riset"], "text": "", "files": [{ "name": "a.txt", "data": "aGk=" }] });
     assert_eq!(c.post(&send, good).await.status, 200);
     assert!(c.app.engine.shown.lock().unwrap().contains(&"berkas:a.txt".to_string()));
-    let actions = c.post(&format!("{base}/actions"), json!({})).await;
+    // Polling aksi konteks grup tidak memindah halaman ke obrolan utama.
+    let read = json!({ "here": true, "group_id": group_id });
+    let actions = c.post(&format!("{base}/actions"), read).await;
     assert_eq!(actions.json()["replies"][0], "Iya");
-    let click = c.post(&format!("{base}/actions/click"), json!({ "label": "Iya" })).await;
+    let click = c.post(&format!("{base}/actions/click"), json!({ "label": "Iya", "here": true })).await;
+    assert!(c.app.engine.main_chats.lock().unwrap().is_empty());
     assert_eq!(click.status, 200);
     assert!(c.app.engine.shown.lock().unwrap().contains(&"klik:Iya".to_string()));
     assert_eq!(c.app.account(&id).unwrap().avatar.as_deref(), Some("data:image/webp;base64,AAAA"));
+}
+
+#[tokio::test]
+async fn legacy_group_chats_are_untrusted_and_pruned() {
+    // Entri lama tanpa title/verified_side terbaca sebagai belum terverifikasi.
+    let legacy: GroupChat =
+        serde_json::from_value(json!({ "anchor_id": "a", "anchor_text": "halo" })).unwrap();
+    assert!(!legacy.verified_side && legacy.title.is_empty());
+
+    let c = Client::new().await;
+    let (group_id, ids) = group(&c, "parallel").await;
+    let key = format!("{group_id}|{}", ids[0]);
+    c.app
+        .update(|d| {
+            d.group_chats.insert(key.clone(), legacy.clone());
+            d.group_chats.insert("grup-hilang|akun".into(), legacy.clone());
+            d.group_chats.insert(format!("{group_id}|akun-hilang"), legacy);
+            Ok(())
+        })
+        .unwrap();
+    {
+        let mut data = c.app.data.lock().unwrap();
+        prune_group_chats(&mut data);
+        assert_eq!(data.group_chats.len(), 1);
+        let chat = &data.group_chats[&key];
+        // Judul diisi dari nama grup, tetapi kepercayaan tidak ikut naik.
+        assert_eq!(chat.title, "Tim");
+        assert!(!chat.verified_side);
+    }
+    // Ganti nama grup memperbarui judul pemetaan; hapus grup membuang pemetaannya.
+    let body = json!({ "name": "working", "mode": "parallel", "members": ids });
+    assert_eq!(c.call("PATCH", &format!("/api/groups/{group_id}"), Some(body)).await.status, 200);
+    assert_eq!(c.app.data.lock().unwrap().group_chats[&key].title, "working");
+    assert_eq!(c.call("DELETE", &format!("/api/groups/{group_id}"), None).await.status, 200);
+    assert!(c.app.data.lock().unwrap().group_chats.is_empty());
 }

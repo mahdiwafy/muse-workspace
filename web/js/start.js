@@ -21,7 +21,10 @@ async function load() {
 
 const refreshStale = guard(async () => {
   if (document.visibilityState !== 'visible' || document.body.dataset.screen !== 'siap' || busy.size) return;
-  await refreshMany(state.accounts.filter((a) => a.logged_in && Date.now() - (a.quota?.updated_at_ms ?? 0) > STALE_MS));
+  // Hanya akun yang jendelanya sudah terbuka (terlihat di glance) atau sedang dipilih:
+  // memperbarui kuota tidak boleh membuka jendela akun lain.
+  await refreshMany(state.accounts.filter((a) => a.logged_in && (glance[a.id] || a.id === current) &&
+    Date.now() - (a.quota?.updated_at_ms ?? 0) > STALE_MS));
 });
 
 function deviceName() {
@@ -77,6 +80,6 @@ window.addEventListener('focus', refreshUnread);
 window.addEventListener('hashchange', () => { if (location.hash) start(); });
 wide.addEventListener('change', () => go(document.body.dataset.tab));
 setInterval(refreshStale, 60000);
-setInterval(() => { if (!document.hidden) refreshUnread(); }, 10000);
+setInterval(() => { if (!document.hidden) refreshUnread(); }, 30000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
 start();

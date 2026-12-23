@@ -186,10 +186,10 @@ fn call(win: &Webview, method: &'static str, params: &Value) {
 }
 
 /// Keadaan halaman: apakah layar login tampil, dan apakah kursor ada di kotak isian.
-const PROBE: &str = r#"JSON.stringify({
+const PROBE: &str = r#"(window.__mwFastUntil = Date.now() + 4000, JSON.stringify({
   login: Boolean(document.querySelector('[data-testid="native-auth-access-pane"], input[type="password"]')),
   editing: Boolean(document.activeElement?.matches('input, textarea, [contenteditable="true"], [role="textbox"]')),
-})"#;
+}))"#;
 
 /// Jendela Muse aslinya lebar, dengan panel status di samping obrolan. Setelah halaman dipersempit untuk siaran,
 /// panel itu menutupi obrolan, dan Muse tidak selalu menutupnya sendiri.
@@ -213,7 +213,7 @@ async fn uncover(win: Webview, on_muse: fn(&Webview) -> bool) {
 /// Jeda antargambar, agar animasi halaman tidak menghabiskan kuota data.
 const FRAME_GAP: Duration = Duration::from_millis(60);
 /// Penonton di laptop yang sama tidak membayar kuota data, jadi gambarnya penuh dan cepat.
-const FRAME_GAP_LOCAL: Duration = Duration::from_millis(16);
+const FRAME_GAP_LOCAL: Duration = Duration::from_millis(100);
 
 /// Satu penonton. `lease` menjaga jendela tetap terbuka selama disiarkan.
 pub struct LiveView<L> {
@@ -275,14 +275,20 @@ impl<L: Send + 'static> LiveView<L> {
                         let _ = tx.send(Event::Editing(editing)).await;
                     }
                 }
-                tokio::time::sleep(Duration::from_millis(1000)).await;
+                tokio::time::sleep(Duration::from_millis(3000)).await;
             }
         });
         call(&win, "Page.enable", &json!({}));
         call(&win, "Emulation.setFocusEmulationEnabled", &json!({ "enabled": true }));
         // Penonton sebelumnya bisa masih terhubung. Mulai sekali, ukuran mengikuti halaman.
         call(&win, "Page.stopScreencast", &json!({}));
-        call(&win, "Page.startScreencast", &json!({ "format": "jpeg", "quality": if local { 88 } else { 70 } }));
+        // Tile lokal cukup 10 fps kualitas 70 dengan ukuran dibatasi; penonton jauh seperti semula.
+        let cast = if local {
+            json!({ "format": "jpeg", "quality": 70, "maxWidth": 1280, "maxHeight": 900 })
+        } else {
+            json!({ "format": "jpeg", "quality": 70 })
+        };
+        call(&win, "Page.startScreencast", &cast);
         Ok(Self {
             win,
             frames,

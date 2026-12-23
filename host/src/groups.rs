@@ -372,19 +372,30 @@ async fn ask<E: Engine>(app: &App<E>, round: &Round, seat: &Seat, follow: Option
     let turn = turn(app, round, seat, follow)?;
     // Satu obrolan sampingan persisten per grup+akun: penanda lama dibuka lagi, bukan buat baru.
     let key = format!("{group_id}|{}", seat.account_id);
-    let saved = app.data.lock().unwrap().group_chats.get(&key).map(|c| crate::engine::Message {
-        id: c.anchor_id.clone(),
-        role: "user".into(),
-        text: c.anchor_text.clone(),
+    let saved = app.data.lock().unwrap().group_chats.get(&key).map(|c| crate::engine::GroupSideChat {
+        anchor: Some(crate::engine::Message {
+            id: c.anchor_id.clone(),
+            role: "user".into(),
+            text: c.anchor_text.clone(),
+        }),
+        title: c.title.clone(),
+        verified_side: c.verified_side,
     });
-    let result = app.engine.ask(&seat.account_id, group_id, &turn.text, &turn.fresh, saved).await;
+    let result =
+        app.engine.ask(&seat.account_id, group_id, &round.group_name, &turn.text, &turn.fresh, saved).await;
     match app.note_login(&seat.account_id, result) {
         Ok((answer, anchor)) => {
             if let Some(anchor) = anchor {
+                // Mesin hanya mengembalikan penanda yang terbukti mendarat di obrolan sampingan.
                 let _ = app.update(|d| {
                     d.group_chats.insert(
                         key.clone(),
-                        muse_core::model::GroupChat { anchor_id: anchor.id, anchor_text: anchor.text },
+                        muse_core::model::GroupChat {
+                            anchor_id: anchor.id,
+                            anchor_text: anchor.text,
+                            title: round.group_name.clone(),
+                            verified_side: true,
+                        },
                     );
                     Ok(())
                 });

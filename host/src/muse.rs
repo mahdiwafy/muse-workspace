@@ -1,6 +1,6 @@
 use crate::{
     api::now_ms,
-    engine::{Chat, Engine, EngineError, Message},
+    engine::{Chat, Engine, EngineError, GroupSideChat, Message},
     net::{self, Exit, NetError, Routes, Tunnel},
     relay::Relay,
     view::{Event, LiveView, Screen},
@@ -30,7 +30,7 @@ use tokio::{
 };
 
 const HOME: &str = "https://muse.ai/";
-const MAX_OPEN: usize = 3;
+const MAX_OPEN: usize = 2;
 /// Sisakan satu jendela untuk memperbarui kuota akun lain selama menyiarkan.
 const MAX_VIEWS: usize = 2;
 /// Setelah halaman dibuka, riwayat chat masih kosong selama beberapa detik.
@@ -76,6 +76,8 @@ struct ShellState {
     covered: bool,
     /// Daftar akun dilipat, halaman akun mulai setelah rel navigasi.
     folded: bool,
+    /// Geometri + keadaan terakhir yang sudah diterapkan, agar resize beruntun tidak mengulang kerja.
+    layout_key: String,
 }
 
 type Shell = Arc<Mutex<ShellState>>;
@@ -89,6 +91,17 @@ fn apply_layout(app: &AppHandle, shell: &Shell) {
         return;
     }
     let state = shell.lock().unwrap().clone();
+    let mut labels: Vec<_> = app.webviews().keys().cloned().collect();
+    labels.sort();
+    let key =
+        format!("{w:.0}x{h:.0}|{:?}|{}|{}|{}", state.account, state.covered, state.folded, labels.join(","));
+    {
+        let mut shell = shell.lock().unwrap();
+        if shell.layout_key == key {
+            return;
+        }
+        shell.layout_key = key;
+    }
     if let Some(panel) = app.get_webview("panel") {
         let _ = panel.set_position(LogicalPosition::new(0.0, 0.0));
         let _ = panel.set_size(LogicalSize::new(w, h));
@@ -291,23 +304,25 @@ impl MuseEngine {
             }
             None => {
                 let url = format!("http://localhost:{}/#code={code}&tab={tab}&embed=1", crate::api::PORT);
-                let builder = WebviewBuilder::new("panel", WebviewUrl::External(url.parse().expect("URL tetap")))
-                    .data_directory(self.profiles.join("_panel"))
-                    .on_navigation(|url| {
-                        url.host_str().is_some_and(|h| h == "localhost" || h == "127.0.0.1")
-                    })
-                    .on_new_window(|url, _| {
-                        if url.scheme() == "https" {
-                            let _ = open::that(url.as_str());
-                        }
-                        NewWindowResponse::Deny
-                    });
+                let builder =
+                    WebviewBuilder::new("panel", WebviewUrl::External(url.parse().expect("URL tetap")))
+                        .data_directory(self.profiles.join("_panel"))
+                        .on_navigation(|url| {
+                            url.host_str().is_some_and(|h| h == "localhost" || h == "127.0.0.1")
+                        })
+                        .on_new_window(|url, _| {
+                            if url.scheme() == "https" {
+                                let _ = open::that(url.as_str());
+                            }
+                            NewWindowResponse::Deny
+                        });
                 let (w, h) = win
                     .inner_size()
                     .ok()
                     .zip(win.scale_factor().ok())
                     .map_or((1280.0, 840.0), |(s, f)| (s.width as f64 / f, s.height as f64 / f));
-                if let Err(e) = win.add_child(builder, LogicalPosition::new(0.0, 0.0), LogicalSize::new(w, h)) {
+                if let Err(e) = win.add_child(builder, LogicalPosition::new(0.0, 0.0), LogicalSize::new(w, h))
+                {
                     eprintln!("panel gagal dibuka: {e}");
                     return;
                 }
@@ -364,7 +379,7 @@ impl MuseEngine {
             (false, true) => {
                 ready(&lease).await?;
                 let chat = read_now(&lease.win).await?;
-                if anchor.is_some_and(|a| same_chat(&chat, &a)) {
+                if is_side_chat(&lease.win).await && anchor.is_some_and(|a| same_chat(&chat, &a)) {
                     Ok(lease)
                 } else {
                     Err(EngineError::GroupClosed)
@@ -388,6 +403,21 @@ impl MuseEngine {
 
     fn asking(&self, id: &str) -> bool {
         self.slots.lock().get(id).is_some_and(|s| s.asking)
+    }
+
+    /// Jendela untuk pekerjaan grup: menunggu akun bebas dari grup lain sampai `end`.
+    async fn group_lease(&self, id: &str, end: time::Instant) -> Result<Lease, EngineError> {
+        loop {
+            if !self.asking(id) {
+                if let Some(lease) = self.try_lease(id).await? {
+                    return Ok(lease);
+                }
+            }
+            if time::Instant::now() > end {
+                return Err(EngineError::Timeout);
+            }
+            time::sleep(Duration::from_secs(1)).await;
+        }
     }
 
     async fn try_lease(&self, id: &str) -> Result<Option<Lease>, EngineError> {
@@ -564,11 +594,8 @@ impl MuseEngine {
             builder = builder.additional_browser_args(&net::browser_args(proxy));
         }
         let win = self.main_window()?;
-        let view = win.add_child(
-            builder,
-            LogicalPosition::new(PANEL_X, 0.0),
-            LogicalSize::new(858.0, 840.0),
-        )?;
+        let view =
+            win.add_child(builder, LogicalPosition::new(PANEL_X, 0.0), LogicalSize::new(858.0, 840.0))?;
         let _ = view.hide();
         Ok(view)
     }
@@ -721,6 +748,71 @@ fn same_chat(chat: &Chat, anchor: &Message) -> bool {
         .any(|m| (!m.id.is_empty() && m.id == anchor.id) || (m.role == anchor.role && m.text == anchor.text))
 }
 
+#[derive(Debug, Clone, Default)]
+struct CurrentChat {
+    known: bool,
+    is_main: bool,
+    /// Judul obrolan sampingan yang terbuka, untuk diagnosis; keputusan hanya memakai `is_main`.
+    #[allow(dead_code)]
+    title: String,
+}
+
+/// Obrolan yang sedang terbuka. Panel dibuka bila perlu; belum diketahui berarti `known` salah
+/// dan `is_main` benar, sehingga pemanggil menolak mengirim (fail-closed).
+async fn current_chat(win: &Webview) -> CurrentChat {
+    for _ in 0..16 {
+        if on_muse(win) {
+            if let Ok(v) = eval(win, include_str!("scripts/current_chat.js")).await {
+                if v["known"] == true {
+                    return CurrentChat {
+                        known: true,
+                        is_main: v["isMain"] == true,
+                        title: v["title"].as_str().unwrap_or_default().into(),
+                    };
+                }
+            }
+        }
+        time::sleep(Duration::from_millis(400)).await;
+    }
+    CurrentChat { known: false, is_main: true, title: String::new() }
+}
+
+/// Terbukti berada di obrolan sampingan, bukan obrolan utama.
+async fn is_side_chat(win: &Webview) -> bool {
+    let current = current_chat(win).await;
+    current.known && !current.is_main
+}
+
+/// Gerbang terakhir sebelum pesan grup dikirim.
+async fn require_side_chat(win: &Webview) -> Result<(), EngineError> {
+    if is_side_chat(win).await {
+        Ok(())
+    } else {
+        Err(EngineError::MainChat)
+    }
+}
+
+/// Judul obrolan sampingan grup: satu baris persis nama grup.
+fn group_title(title: &str) -> String {
+    let title = title.lines().next().unwrap_or_default().trim();
+    if title.is_empty() {
+        "Grup".into()
+    } else {
+        title.chars().take(60).collect()
+    }
+}
+
+/// Halaman yang sedang menjawab/dilihat memakai rAF latar cepat; sisanya lambat agar ringan.
+/// Batas waktunya membuat tanda ini kedaluwarsa sendiri bila pemulihan terlewat.
+async fn set_raf_fast(win: &Webview, fast: bool) {
+    let js = if fast {
+        "window.__mwFastUntil = Date.now() + 600000; '{}'"
+    } else {
+        "window.__mwFastUntil = 0; '{}'"
+    };
+    let _ = eval(win, js).await;
+}
+
 /// Memastikan obrolan baru sudah terbuka, agar pesan grup tidak masuk ke obrolan utama.
 async fn empty_chat(win: &Webview) -> Result<(), EngineError> {
     for _ in 0..20 {
@@ -771,18 +863,26 @@ fn to_chat(value: &Value) -> Chat {
     }
 }
 
-/// Membuka ulang obrolan sampingan lama lewat pencarian panel dan memastikan penandanya ada di halaman.
-/// Salah klik dicoba ke baris hasil berikutnya; gagal total berarti obrolan lama memang hilang.
-async fn reopen_chat(win: &Webview, anchor: &Message) -> bool {
-    // Potongan pertama pesan penanda cukup khas (memuat nama grup dan peran), tanpa mengirim isi penuh.
-    let query: String = anchor.text.lines().next().unwrap_or_default().chars().take(60).collect();
+/// Membuka ulang obrolan sampingan lama lewat pencarian panel dan memastikan tempatnya benar.
+/// Dengan `exact`, hanya baris berjudul persis `query` yang diklik (judul = nama grup).
+/// Salah klik dicoba ke baris hasil berikutnya; mendarat di obrolan utama selalu ditolak.
+/// Baris berjudul persis yang tunggal boleh diterima tanpa penanda cocok hanya bila pemetaan
+/// grup ini sudah ada (`adopt_title`), agar obrolan pribadi bernama sama tidak diambil alih.
+async fn reopen_search(
+    win: &Webview,
+    query: &str,
+    exact: bool,
+    anchor: Option<&Message>,
+    adopt_title: bool,
+) -> bool {
     if query.trim().is_empty() {
         return false;
     }
     let script = |index: i64| {
         include_str!("scripts/reopen_chat.js")
-            .replace("__QUERY__", &Value::from(query.as_str()).to_string())
+            .replace("__QUERY__", &Value::from(query).to_string())
             .replace("__INDEX__", &index.to_string())
+            .replace("__EXACT__", &exact.to_string())
     };
     let mut index = 0i64;
     let mut none = 0;
@@ -790,9 +890,19 @@ async fn reopen_chat(win: &Webview, anchor: &Message) -> bool {
         let Ok(state) = eval(win, &script(index)).await else { break };
         match state["state"].as_str() {
             Some("clicked") => {
+                let rows = state["rows"].as_i64().unwrap_or(0);
                 time::sleep(Duration::from_millis(1500)).await;
-                if read_now(win).await.is_ok_and(|chat| same_chat(&chat, anchor)) {
-                    return true;
+                let current = current_chat(win).await;
+                if current.known && !current.is_main {
+                    let anchored = match anchor {
+                        Some(a) => read_now(win).await.is_ok_and(|chat| same_chat(&chat, a)),
+                        None => false,
+                    };
+                    // Penanda bisa sudah tergeser keluar dari bacaan terakhir; judul persis
+                    // yang tunggal pada pemetaan yang sudah ada cukup membuktikan tempatnya.
+                    if anchored || (exact && adopt_title && (rows == 1 || anchor.is_none())) {
+                        return true;
+                    }
                 }
                 index += 1;
                 if index > 5 {
@@ -813,6 +923,205 @@ async fn reopen_chat(win: &Webview, anchor: &Message) -> bool {
     // Pencarian dibersihkan agar pemakaian pribadi tidak terganggu.
     let _ = eval(win, &script(-1)).await;
     false
+}
+
+/// Memastikan obrolan sampingan grup terbuka di halaman ini, atau membuat yang baru berjudul
+/// nama grup. Hasilnya `(sudah_ada, penanda_lama)`; penanda lama hanya dikembalikan bila
+/// obrolannya terbukti sampingan dan berisi penanda itu. Entri lama yang belum terverifikasi
+/// dicoba dibuka lagi lewat judul lalu penanda, tetapi ditolak bila mendarat di obrolan utama;
+/// bila penandanya hanya ada di obrolan utama, obrolan sampingan baru dibuat di sini dan
+/// pemetaan lama diganti pemanggil setelah pengiriman terverifikasi. Pesan lama tidak dihapus.
+async fn ensure_group_chat(
+    lease: &Lease,
+    group: &str,
+    title: &str,
+    saved: Option<GroupSideChat>,
+    slot_anchor: Option<Message>,
+) -> Result<(bool, Option<Message>), EngineError> {
+    let title = group_title(title);
+    // Judul persis tanpa penanda cocok hanya dipercaya pada pemetaan yang sudah terverifikasi;
+    // pemetaan lama harus membuktikan dirinya lewat penanda di obrolan sampingan.
+    let adopt_title = saved.as_ref().is_some_and(|s| s.verified_side);
+    // Obrolan lama bisa masih berjudul nama grup sebelum diganti nama.
+    let saved_title = saved.as_ref().map(|s| group_title(&s.title)).filter(|t| t != &title);
+    let anchor = slot_anchor.or_else(|| saved.as_ref().and_then(|s| s.anchor.clone()));
+    let mut known = false;
+    if let Some(anchor) = &anchor {
+        // Isi yang sama di obrolan utama tidak membuktikan apa pun: harus terbukti sampingan.
+        known = is_side_chat(&lease.win).await
+            && read_now(&lease.win).await.is_ok_and(|chat| same_chat(&chat, anchor));
+    }
+    if !known {
+        if let Some(saved_title) = &saved_title {
+            known = reopen_search(&lease.win, saved_title, true, anchor.as_ref(), adopt_title).await;
+        }
+    }
+    if !known {
+        known = reopen_search(&lease.win, &title, true, anchor.as_ref(), adopt_title).await;
+    }
+    if !known {
+        if let Some(anchor) = &anchor {
+            // Potongan pertama pesan penanda cukup khas, tanpa mengirim isi penuh ke pencarian.
+            let query: String = anchor.text.lines().next().unwrap_or_default().chars().take(60).collect();
+            known = reopen_search(&lease.win, &query, false, Some(anchor), false).await;
+        }
+    }
+    if known {
+        lease
+            .window
+            .with(|s| {
+                s.group = Some(group.into());
+                s.anchor = anchor.clone();
+            })
+            .ok_or(EngineError::Timeout)?;
+        return Ok((true, anchor));
+    }
+    // Belum diketahui sampai obrolan barunya benar-benar terbuka dan terbukti sampingan.
+    lease.window.with(|s| {
+        s.group = Some(String::new());
+        s.anchor = None;
+    });
+    switch_chat(&lease.win, "new").await?;
+    empty_chat(&lease.win).await?;
+    require_side_chat(&lease.win).await?;
+    lease.window.with(|s| s.group = Some(group.into())).ok_or(EngineError::Timeout)?;
+    Ok((false, None))
+}
+
+/// Mengirim pesan grup setelah gerbang obrolan sampingan diperiksa ulang tepat sebelum kirim.
+/// Pesan pertama obrolan baru diawali baris persis nama grup agar judul otomatisnya nama grup.
+/// Hasilnya ID pesan sebelum pengiriman, untuk mengenali penanda pesan yang baru terkirim.
+async fn submit_group(
+    lease: &Lease,
+    known: bool,
+    title: &str,
+    text: &str,
+    fresh: &str,
+    files: &Value,
+) -> Result<Vec<String>, EngineError> {
+    require_side_chat(&lease.win).await?;
+    let before: Vec<_> = read_now(&lease.win).await?.messages.into_iter().map(|m| m.id).collect();
+    let title = group_title(title);
+    let body = if known {
+        text.to_string()
+    } else if fresh.lines().next().map(str::trim) == Some(title.as_str()) {
+        fresh.to_string()
+    } else {
+        format!("{title}\n\n{fresh}")
+    };
+    fill(&lease.win, &body, false).await?;
+    if !files.as_array().is_none_or(Vec::is_empty) {
+        act(&lease.win, &include_str!("scripts/attach.js").replace("__FILES__", &files.to_string())).await?;
+        // Muse mengunggah lampiran dulu; tombol kirim yang ditekan terlalu cepat diabaikan.
+        time::sleep(Duration::from_secs(6)).await;
+    }
+    require_side_chat(&lease.win).await?;
+    act(&lease.win, include_str!("scripts/submit.js")).await?;
+    Ok(before)
+}
+
+/// Menunggu pesan yang baru terkirim terbaca sebagai penanda, tanpa menunggu jawabannya.
+/// Penanda hanya diakui bila halaman masih terbukti di obrolan sampingan.
+async fn capture_anchor(lease: &Lease, before: &[String]) -> Result<Option<Message>, EngineError> {
+    for _ in 0..24 {
+        time::sleep(Duration::from_millis(500)).await;
+        let Ok(chat) = read_now(&lease.win).await else { continue };
+        if let Some(asked) = chat.messages.iter().find(|m| m.role == "user" && !before.contains(&m.id)) {
+            require_side_chat(&lease.win).await?;
+            let asked = asked.clone();
+            lease.window.with(|s| s.anchor = Some(asked.clone()));
+            return Ok(Some(asked));
+        }
+    }
+    Ok(None)
+}
+
+/// Isi `ask`: memastikan obrolan sampingan grup, mengirim, lalu menunggu jawabannya selesai.
+async fn ask_inner(
+    lease: &Lease,
+    group: &str,
+    title: &str,
+    text: &str,
+    fresh: &str,
+    saved: Option<GroupSideChat>,
+    end: time::Instant,
+) -> Result<(String, Option<Message>), EngineError> {
+    let moving = lease.window.moving.clone();
+    let moved = moving.lock().await;
+    ready(lease).await?;
+    let slot_anchor = lease
+        .window
+        .with(|slot| {
+            slot.asking = true;
+            slot.anchor.clone().filter(|_| slot.group.as_deref() == Some(group))
+        })
+        .ok_or(EngineError::Timeout)?;
+    let _mark = lease.window.mark(|s| {
+        s.asking = false;
+        s.approval = false;
+    });
+    // Penonton bisa saja sudah berpindah obrolan, jadi catatannya dicocokkan dengan halaman.
+    // Penanda persisten dipakai bila jendela baru dibuka / aplikasi baru restart.
+    let (known, anchor) = ensure_group_chat(lease, group, title, saved, slot_anchor).await?;
+    let before = submit_group(lease, known, title, text, fresh, &Value::Null).await?;
+
+    let mut moved = Some(moved);
+    let mut asked: Option<Message> = None;
+    let (mut reads, mut away) = (0, 0);
+    let (mut answer, mut steady) = (String::new(), 0);
+    let mut active = time::Instant::now();
+    while time::Instant::now() < end {
+        time::sleep(Duration::from_millis(1500)).await;
+        let Ok(chat) = read_now(&lease.win).await else { continue };
+        reads += 1;
+        if asked.is_none() {
+            asked = chat.messages.iter().find(|m| m.role == "user" && !before.contains(&m.id)).cloned();
+            if asked.is_some() {
+                // Pesan yang ternyata mendarat di obrolan utama tidak diakui sebagai penanda grup.
+                require_side_chat(&lease.win).await?;
+            }
+            lease.window.with(|s| s.anchor = asked.clone().or(s.anchor.take()));
+        }
+        // Penonton baru boleh masuk setelah pertanyaannya dikenali.
+        if asked.is_some() || reads == 10 {
+            moved.take();
+        }
+        // Isi obrolan lain tidak boleh terbaca sebagai jawaban grup.
+        if asked.as_ref().is_some_and(|a| !same_chat(&chat, a)) {
+            away += 1;
+            active = time::Instant::now();
+            if away >= 10 && lease.window.with(|s| s.viewers) == Some(0) {
+                // Hanya alamat halaman dan jumlah pesan: isi obrolan tidak ikut dicatat.
+                let path = lease.win.url().map(|u| u.path().to_string()).unwrap_or_default();
+                eprintln!("obrolan grup berpindah: {path}, {} pesan terbaca", chat.messages.len());
+                return Err(EngineError::Moved);
+            }
+            continue;
+        }
+        away = 0;
+        lease.window.with(|s| s.approval = chat.pending_approval);
+        let new: Vec<_> = chat
+            .messages
+            .iter()
+            .filter(|m| m.role != "user" && !before.contains(&m.id))
+            .map(|m| m.text.as_str())
+            .collect();
+        let text = new.join("\n\n");
+        if chat.working || chat.pending_approval || text != answer {
+            active = time::Instant::now();
+        } else if text.is_empty() && active.elapsed() > NO_REACTION {
+            // Misalnya saat Muse menandai pesannya "Delivery not confirmed".
+            return Err(EngineError::NoReaction);
+        }
+        let idle = !text.is_empty() && !chat.working && !chat.pending_approval && text == answer;
+        steady = if idle { steady + 1 } else { 0 };
+        answer = text;
+        // Muse kadang mengirim beberapa gelembung dengan jeda singkat.
+        if steady == 3 {
+            return Ok((answer, asked.clone().or(anchor.clone())));
+        }
+    }
+    Err(EngineError::Timeout)
 }
 
 impl Engine for MuseEngine {
@@ -937,118 +1246,59 @@ impl Engine for MuseEngine {
         Err(EngineError::PageChanged)
     }
 
-    async fn ask(&self, id: &str, group: &str, text: &str, fresh: &str, saved: Option<Message>) -> Result<(String, Option<Message>), EngineError> {
+    async fn ask(
+        &self,
+        id: &str,
+        group: &str,
+        title: &str,
+        text: &str,
+        fresh: &str,
+        saved: Option<GroupSideChat>,
+    ) -> Result<(String, Option<Message>), EngineError> {
         let end = time::Instant::now() + ASK_LIMIT;
-        let lease = loop {
-            // Jendela atau akunnya mungkin masih dipakai grup lain.
-            if !self.asking(id) {
-                if let Some(lease) = self.try_lease(id).await? {
-                    break lease;
-                }
-            }
-            if time::Instant::now() > end {
-                return Err(EngineError::Timeout);
-            }
-            time::sleep(Duration::from_secs(1)).await;
-        };
-        let moving = lease.window.moving.clone();
-        let moved = moving.lock().await;
-        ready(&lease).await?;
-        let anchor = lease
-            .window
-            .with(|slot| {
-                slot.asking = true;
-                slot.anchor.clone().filter(|_| slot.group.as_deref() == Some(group))
-            })
-            .ok_or(EngineError::Timeout)?;
-        let _mark = lease.window.mark(|s| {
-            s.asking = false;
-            s.approval = false;
-        });
-        // Penonton bisa saja sudah berpindah obrolan, jadi catatannya dicocokkan dengan halaman.
-        // Penanda persisten dipakai bila jendela baru dibuka / aplikasi baru restart.
-        let anchor = anchor.or(saved);
-        let mut known = match &anchor {
-            Some(anchor) => read_now(&lease.win).await.is_ok_and(|chat| same_chat(&chat, anchor)),
-            None => false,
-        };
-        if !known {
-            if let Some(anchor) = &anchor {
-                known = reopen_chat(&lease.win, anchor).await;
-                if known {
-                    lease.window.with(|s| {
-                        s.group = Some(group.into());
-                        s.anchor = Some(anchor.clone());
-                    });
-                }
-            }
-        }
-        if !known {
-            // Belum diketahui sampai obrolan barunya benar-benar terbuka.
-            lease.window.with(|s| {
-                s.group = Some(String::new());
-                s.anchor = None;
-            });
-            switch_chat(&lease.win, "new").await?;
-            empty_chat(&lease.win).await?;
-            lease.window.with(|s| s.group = Some(group.into())).ok_or(EngineError::Timeout)?;
-        }
-        let before: Vec<_> = read_now(&lease.win).await?.messages.into_iter().map(|m| m.id).collect();
-        submit(&lease.win, if known { text } else { fresh }).await?;
+        let lease = self.group_lease(id, end).await?;
+        set_raf_fast(&lease.win, true).await;
+        let result = ask_inner(&lease, group, title, text, fresh, saved, end).await;
+        set_raf_fast(&lease.win, false).await;
+        result
+    }
 
-        let mut moved = Some(moved);
-        let mut asked: Option<Message> = None;
-        let (mut reads, mut away) = (0, 0);
-        let (mut answer, mut steady) = (String::new(), 0);
-        let mut active = time::Instant::now();
-        while time::Instant::now() < end {
-            time::sleep(Duration::from_millis(1500)).await;
-            let Ok(chat) = read_now(&lease.win).await else { continue };
-            reads += 1;
-            if asked.is_none() {
-                asked = chat.messages.iter().find(|m| m.role == "user" && !before.contains(&m.id)).cloned();
-                lease.window.with(|s| s.anchor = asked.clone().or(s.anchor.take()));
-            }
-            // Penonton baru boleh masuk setelah pertanyaannya dikenali.
-            if asked.is_some() || reads == 10 {
-                moved.take();
-            }
-            // Isi obrolan lain tidak boleh terbaca sebagai jawaban grup.
-            if asked.as_ref().is_some_and(|a| !same_chat(&chat, a)) {
-                away += 1;
-                active = time::Instant::now();
-                if away >= 10 && lease.window.with(|s| s.viewers) == Some(0) {
-                    // Hanya alamat halaman dan jumlah pesan: isi obrolan tidak ikut dicatat.
-                    let path = lease.win.url().map(|u| u.path().to_string()).unwrap_or_default();
-                    eprintln!("obrolan grup berpindah: {path}, {} pesan terbaca", chat.messages.len());
-                    return Err(EngineError::Moved);
-                }
-                continue;
-            }
-            away = 0;
-            lease.window.with(|s| s.approval = chat.pending_approval);
-            let new: Vec<_> = chat
-                .messages
-                .iter()
-                .filter(|m| m.role != "user" && !before.contains(&m.id))
-                .map(|m| m.text.as_str())
-                .collect();
-            let text = new.join("\n\n");
-            if chat.working || chat.pending_approval || text != answer {
-                active = time::Instant::now();
-            } else if text.is_empty() && active.elapsed() > NO_REACTION {
-                // Misalnya saat Muse menandai pesannya "Delivery not confirmed".
-                return Err(EngineError::NoReaction);
-            }
-            let idle = !text.is_empty() && !chat.working && !chat.pending_approval && text == answer;
-            steady = if idle { steady + 1 } else { 0 };
-            answer = text;
-            // Muse kadang mengirim beberapa gelembung dengan jeda singkat.
-            if steady == 3 {
-                return Ok((answer, asked.clone().or(anchor.clone())));
-            }
+    async fn group_send(
+        &self,
+        id: &str,
+        group: &str,
+        title: &str,
+        text: &str,
+        fresh: &str,
+        saved: Option<GroupSideChat>,
+        files: &Value,
+    ) -> Result<Option<Message>, EngineError> {
+        let end = time::Instant::now() + ASK_LIMIT;
+        let lease = self.group_lease(id, end).await?;
+        set_raf_fast(&lease.win, true).await;
+        let result = async {
+            let moving = lease.window.moving.clone();
+            let _moving = moving.lock().await;
+            ready(&lease).await?;
+            let slot_anchor = lease
+                .window
+                .with(|slot| {
+                    slot.asking = true;
+                    slot.anchor.clone().filter(|_| slot.group.as_deref() == Some(group))
+                })
+                .ok_or(EngineError::Timeout)?;
+            let _mark = lease.window.mark(|s| {
+                s.asking = false;
+                s.approval = false;
+            });
+            let (known, anchor) = ensure_group_chat(&lease, group, title, saved, slot_anchor).await?;
+            let before = submit_group(&lease, known, title, text, fresh, files).await?;
+            // Penanda lama tetap sah bila pesan baru belum sempat terbaca di obrolan yang sama.
+            Ok(capture_anchor(&lease, &before).await?.or(anchor))
         }
-        Err(EngineError::Timeout)
+        .await;
+        set_raf_fast(&lease.win, false).await;
+        result
     }
 
     async fn set_network(&self, routes: Routes) {
@@ -1303,20 +1553,39 @@ impl Engine for MuseEngine {
         let js = include_str!("scripts/peer_chat.js")
             .replace("__FILE__", &file.to_string())
             .replace("__CONTACT__", &Value::from(contact).to_string());
-        // Tandai jendela tidak lagi di obrolan utama, agar chat biasa kembali ke sana dulu.
-        lease.window.with(|s| s.group = Some(String::new())).ok_or(EngineError::Timeout)?;
-        // Langsung ke alamatnya: tombol menu tidak selalu tampil di halaman chat.
-        if on_muse(&lease.win) && lease.win.url().is_ok_and(|url| url.path() != "/connections") {
-            let url = format!("{HOME}connections").parse().map_err(|_| EngineError::PageChanged)?;
-            lease.win.navigate(url).map_err(|_| EngineError::PageChanged)?;
-            time::sleep(Duration::from_secs(1)).await;
+        // Ketua yang sedang berada di obrolan sampingan grup tidak dipindahkan ke /connections:
+        // dialog Muse Network dibuka dari halaman itu dan ditutup lagi setelah dibaca.
+        let in_group = lease
+            .window
+            .with(|s| s.group.as_deref().is_some_and(|g| !g.is_empty()))
+            .ok_or(EngineError::Timeout)?;
+        if !in_group {
+            // Tandai jendela tidak lagi di obrolan utama, agar chat biasa kembali ke sana dulu.
+            lease.window.with(|s| s.group = Some(String::new()));
         }
         // Mengambil isi lampiran butuh waktu lebih lama daripada membaca teks.
-        for _ in 0..if file.is_null() { 60 } else { 120 } {
+        for attempt in 0..if file.is_null() { 60 } else { 120 } {
+            // Di luar obrolan grup, alamat langsung dipakai bila menu tidak kunjung membuka dialog.
+            if !in_group
+                && attempt == 12
+                && on_muse(&lease.win)
+                && lease.win.url().is_ok_and(|url| url.path() != "/connections")
+            {
+                let url = format!("{HOME}connections").parse().map_err(|_| EngineError::PageChanged)?;
+                lease.win.navigate(url).map_err(|_| EngineError::PageChanged)?;
+                time::sleep(Duration::from_secs(1)).await;
+            }
             if on_muse(&lease.win) {
                 if let Ok(value) = eval(&lease.win, &js).await {
                     match value["status"].as_str() {
-                        Some("ok") => return Ok(value),
+                        Some("ok") => {
+                            if in_group {
+                                let close =
+                                    "(document.querySelector('[data-slot=\"dialog-close\"]')?.click(), '{}')";
+                                let _ = eval(&lease.win, close).await;
+                            }
+                            return Ok(value);
+                        }
                         Some("unavailable") => return Err(EngineError::NeedsLogin),
                         _ => {}
                     }
@@ -1333,12 +1602,18 @@ impl Engine for MuseEngine {
         value["avatar"].as_str().filter(|a| a.starts_with("data:image/")).map(str::to_string)
     }
 
-    async fn actions(&self, id: &str, click: &Value) -> Result<Value, EngineError> {
+    async fn actions(&self, id: &str, click: &Value, here: bool) -> Result<Value, EngineError> {
         if self.asking(id) {
             return Err(EngineError::InGroup);
         }
-        let lease = self.personal(id, false).await?;
-        ready(&lease).await?;
+        // Konteks grup membaca/menekan tombol di obrolan yang sedang terbuka, tanpa pulang
+        // ke obrolan utama dan tanpa meninggalkan obrolan sampingan grup.
+        let lease = if here { self.lease(id).await? } else { self.personal(id, false).await? };
+        if !here {
+            ready(&lease).await?;
+        } else if !on_muse(&lease.win) {
+            return Err(EngineError::NeedsLogin);
+        }
         let js = include_str!("scripts/actions.js").replace("__CLICK__", &click.to_string());
         let value = eval(&lease.win, &js).await.map_err(|_| EngineError::Timeout)?;
         if value["ok"] == true {
@@ -1445,8 +1720,8 @@ impl Engine for MuseEngine {
                     s.busy == 0
                         && s.viewers == 0
                         && !s.asking
-                        && now - s.last_used_ms > 5 * 60_000
-                        && now - s.opened_ms > 5 * 60_000
+                        && now - s.last_used_ms > 90_000
+                        && now - s.opened_ms > 90_000
                         && self.shell.lock().unwrap().account.as_deref() != Some(id.as_str())
                 })
                 .map(|(id, _)| id.clone())

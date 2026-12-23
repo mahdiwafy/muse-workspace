@@ -119,7 +119,7 @@ async function loadGlance() {
     const next = await api('GET', '/glance');
     if (JSON.stringify(next) !== JSON.stringify(glance)) { glance = next; renderBoard(); }
   } catch {}
-  glanceTimer = setTimeout(loadGlance, 10000);
+  glanceTimer = setTimeout(loadGlance, 30000);
 }
 document.addEventListener('visibilitychange', loadGlance);
 

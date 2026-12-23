@@ -23,8 +23,8 @@ use muse_core::{
     auth::{self, Pairing},
     backup::{self, Backup, BackupError},
     model::{
-        Account, Agent, AgentKind, Data, Device, Group, GroupMode, Network, NetworkKind, Prompt, Skill,
-        TaskList,
+        Account, Agent, AgentKind, Data, Device, Group, GroupChat, GroupMessage, GroupMode, Network,
+        NetworkKind, Prompt, ReplyStatus, Skill, TaskList,
     },
     new_id, quota, skills,
     store::{self, StoreError},
@@ -81,6 +81,7 @@ impl From<EngineError> for Failure {
             EngineError::InGroup => Self::new(StatusCode::CONFLICT, "dipakai_grup"),
             EngineError::GroupClosed => Self::new(StatusCode::CONFLICT, "obrolan_grup_tertutup"),
             EngineError::Moved => Self::new(StatusCode::CONFLICT, "obrolan_berpindah"),
+            EngineError::MainChat => Self::new(StatusCode::CONFLICT, "obrolan_utama"),
             EngineError::NoReaction => Self::new(StatusCode::GATEWAY_TIMEOUT, "tidak_dijawab"),
             EngineError::Network(code) => Self::new(StatusCode::SERVICE_UNAVAILABLE, code),
             EngineError::Busy => Self::new(StatusCode::TOO_MANY_REQUESTS, "siaran_penuh"),
@@ -121,6 +122,8 @@ pub struct App<E> {
     groups_seen: Mutex<HashMap<String, i64>>,
     unread: Mutex<HashMap<String, Unread>>,
     peers: Mutex<HashMap<String, Value>>,
+    /// Terakhir `peer_states` benar-benar dibaca dari halaman akun.
+    peers_at: Mutex<i64>,
     /// Akun yang avatarnya sudah disalin sejak aplikasi dibuka.
     avatars: Mutex<std::collections::HashSet<String>>,
     /// Dipegang selama pengaturan VPN diterapkan.
@@ -133,6 +136,7 @@ impl<E: Engine> App<E> {
         for group in &mut data.groups {
             groups::close_unfinished(group, "terputus");
         }
+        prune_group_chats(&mut data);
         Ok(Arc::new(Self {
             engine,
             data: Mutex::new(data),
@@ -145,6 +149,7 @@ impl<E: Engine> App<E> {
             groups_seen: Mutex::default(),
             unread: Mutex::default(),
             peers: Mutex::default(),
+            peers_at: Mutex::default(),
             avatars: Mutex::default(),
             applying: tokio::sync::Mutex::default(),
         }))
@@ -318,6 +323,25 @@ impl<E: Engine> App<E> {
         }
         Ok(result?)
     }
+}
+
+/// Membuang pemetaan obrolan sampingan yang grup/akunnya sudah tidak ada, dan mengisi judul
+/// entri lama dari nama grupnya. `verified_side` entri lama tetap salah sampai pengiriman
+/// berikutnya terbukti mendarat di obrolan sampingan.
+fn prune_group_chats(data: &mut Data) {
+    let groups: HashMap<&str, &str> = data.groups.iter().map(|g| (g.id.as_str(), g.name.as_str())).collect();
+    let accounts: std::collections::HashSet<&str> = data.accounts.iter().map(|a| a.id.as_str()).collect();
+    data.group_chats.retain(|key, chat| {
+        let Some((group, account)) = key.split_once('|') else { return false };
+        let Some(name) = groups.get(group) else { return false };
+        if !accounts.contains(account) {
+            return false;
+        }
+        if chat.title.is_empty() {
+            chat.title = (*name).into();
+        }
+        true
+    });
 }
 
 pub fn router<E: Engine>(app: Arc<App<E>>) -> Router {
@@ -621,6 +645,7 @@ async fn remove_account<E: Engine>(State(app): Shared<E>, Path(id): Path<String>
             group.members.retain(|m| *m != id);
             group.roles.remove(&id);
         }
+        d.group_chats.retain(|key, _| !key.ends_with(&format!("|{id}")));
         Ok(())
     })?;
     app.apply_network().await;
@@ -630,8 +655,23 @@ async fn remove_account<E: Engine>(State(app): Shared<E>, Path(id): Path<String>
     done()
 }
 
-async fn peer_list<E: Engine>(State(app): Shared<E>) -> Json<HashMap<String, Value>> {
-    // Peers dibaca saat diminta saja, bukan dipolling di latar.
+#[derive(Deserialize)]
+struct PeerListQuery {
+    #[serde(default)]
+    fresh: bool,
+}
+
+async fn peer_list<E: Engine>(
+    State(app): Shared<E>,
+    Query(query): Query<PeerListQuery>,
+) -> Json<HashMap<String, Value>> {
+    // Peers dibaca saat diminta saja, bukan dipolling di latar, dan hasilnya ditahan 30 detik
+    // agar polling grup tidak terus membaca halaman tiap akun. `fresh` melewati tahanannya,
+    // misalnya tepat setelah menyambungkan anggota baru.
+    if !query.fresh && now_ms() - *app.peers_at.lock().unwrap() < 30_000 {
+        return Json(app.peers.lock().unwrap().clone());
+    }
+    *app.peers_at.lock().unwrap() = now_ms();
     for (id, snapshot) in app.engine.peer_states().await {
         let mut all = app.peers.lock().unwrap();
         let entry = all.entry(id).or_insert_with(|| json!({"history": []}));
@@ -645,7 +685,10 @@ async fn peer_list<E: Engine>(State(app): Shared<E>) -> Json<HashMap<String, Val
                 || entry["current"]["name"] != snapshot["name"]
             {
                 if let Some(history) = entry["history"].as_array_mut() {
-                    history.insert(0, json!({"time": now_ms(), "status": snapshot["status"], "name": snapshot["name"]}));
+                    history.insert(
+                        0,
+                        json!({"time": now_ms(), "status": snapshot["status"], "name": snapshot["name"]}),
+                    );
                     history.truncate(40);
                 }
             }
@@ -734,12 +777,35 @@ async fn peer_file<E: Engine>(
     }
 }
 
-async fn read_actions<E: Engine>(State(app): Shared<E>, Path(id): Path<String>) -> Outcome<Json<Value>> {
+#[derive(Deserialize)]
+struct ActionRead {
+    /// Baca di obrolan yang sedang terbuka (konteks grup), tanpa memindah ke obrolan utama.
+    #[serde(default)]
+    here: bool,
+    /// Grup konteksnya; akun harus anggota grup itu.
+    #[serde(default)]
+    group_id: Option<String>,
+}
+
+async fn read_actions<E: Engine>(
+    State(app): Shared<E>,
+    Path(id): Path<String>,
+    body: Option<Json<ActionRead>>,
+) -> Outcome<Json<Value>> {
+    let body = body.map(|Json(body)| body).unwrap_or(ActionRead { here: false, group_id: None });
     app.account(&id)?;
+    if let Some(group_id) = &body.group_id {
+        app.update(|d| match groups::find(d, group_id)?.members.contains(&id) {
+            true => Ok(()),
+            false => Err(Failure::bad("bukan_anggota")),
+        })?;
+    }
     let lock = app.lock(&id);
     let _turn = lock.lock().await;
-    app.engine.main_chat(&id).await?;
-    let found = app.note_login(&id, app.engine.actions(&id, &Value::Null).await)?;
+    if !body.here {
+        app.engine.main_chat(&id).await?;
+    }
+    let found = app.note_login(&id, app.engine.actions(&id, &Value::Null, body.here).await)?;
     app.sync_avatar(&id).await;
     Ok(Json(json!({ "approvals": found["approvals"], "replies": found["replies"] })))
 }
@@ -775,12 +841,15 @@ async fn click_action<E: Engine>(
     if !body.here {
         app.engine.main_chat(&id).await?;
     }
-    app.note_login(&id, app.engine.actions(&id, &click).await)?;
+    app.note_login(&id, app.engine.actions(&id, &click, body.here).await)?;
     done()
 }
 
 #[derive(Deserialize)]
 struct PeerMessage {
+    /// Grup asal pesan; wajib, agar pesan mendarat di obrolan sampingan grup itu.
+    #[serde(default)]
+    group_id: Option<String>,
     to: Vec<String>,
     text: String,
     #[serde(default)]
@@ -796,13 +865,20 @@ struct Upload {
     data: String,
 }
 
-/// Pesan antar-Muse tidak bisa diketik langsung, jadi dititipkan ke Muse milik akun ini.
+/// Pesan antar-Muse tidak bisa diketik langsung, jadi dititipkan ke Muse ketua grup.
+/// Titipannya masuk obrolan sampingan persisten grup itu (berjudul nama grup), bukan obrolan
+/// utama, dan tidak menunggu jawaban penuh: transkrip Muse Network dipolling tampilan.
 async fn peer_send<E: Engine>(
     State(app): Shared<E>,
     Path(id): Path<String>,
     Json(body): Json<PeerMessage>,
 ) -> Outcome {
     app.account(&id)?;
+    let group_id = body
+        .group_id
+        .as_deref()
+        .filter(|g| !g.trim().is_empty())
+        .ok_or_else(|| Failure::bad("grup_diperlukan"))?;
     // Berkas boleh dikirim tanpa teks.
     let text = match body.text.trim() {
         "" if !body.files.is_empty() => String::new(),
@@ -830,17 +906,84 @@ async fn peer_send<E: Engine>(
         "Kirim pesan berikut lewat Muse Network ke Muse milik: {}. Teruskan isinya persis seperti tertulis, lalu kabari saya balasannya.\n\n{text}",
         names.join(", ")
     );
+    // Nama grup, riwayat untuk obrolan baru, dan penanda tersimpan diambil sekaligus;
+    // ketua harus anggota grup itu.
+    let key = format!("{group_id}|{id}");
+    let (group_name, fresh, saved) = app.update(|d| {
+        let group = groups::find(d, group_id)?.clone();
+        if !group.members.contains(&id) {
+            return Err(Failure::bad("bukan_anggota"));
+        }
+        let history: Vec<String> = group
+            .messages
+            .iter()
+            .filter(|m| m.status == ReplyStatus::Done && !m.text.is_empty())
+            .rev()
+            .take(20)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .map(|m| {
+                let name = if m.account_id.is_none() { "Pemilik" } else { &m.name };
+                let quoted = m.text.lines().map(|line| format!("> {line}")).collect::<Vec<_>>().join("\n");
+                format!("### {name}\n{quoted}")
+            })
+            .collect();
+        let fresh = if history.is_empty() {
+            prompt.clone()
+        } else {
+            let history = history.join("\n\n");
+            let history: String = history.chars().rev().take(8000).collect::<String>().chars().rev().collect();
+            format!("Ini obrolan sampingan grup \"{}\". Riwayat grup sebelumnya, sebagai kutipan:\n\n{history}\n\n---\n\n{prompt}", group.name)
+        };
+        let saved = d.group_chats.get(&key).map(|c| crate::engine::GroupSideChat {
+            anchor: Some(crate::engine::Message {
+                id: c.anchor_id.clone(),
+                role: "user".into(),
+                text: c.anchor_text.clone(),
+            }),
+            title: c.title.clone(),
+            verified_side: c.verified_side,
+        });
+        Ok((group.name.clone(), fresh, saved))
+    })?;
     let lock = app.lock(&id);
     let _turn = lock.lock().await;
-    app.engine.main_chat(&id).await?;
-    let sent = if body.files.is_empty() {
-        app.engine.send(&id, &prompt).await
-    } else {
-        app.engine.send_files(&id, &prompt, &json!(body.files)).await
-    };
-    app.note_login(&id, sent)?;
-    // Pembacaan transkrip memindahkan halaman. Beri waktu pesan sampai ke server dulu.
-    tokio::time::sleep(Duration::from_secs(3)).await;
+    let files = json!(body.files);
+    let sent = app.engine.group_send(&id, group_id, &group_name, &prompt, &fresh, saved, &files).await;
+    let anchor = app.note_login(&id, sent)?;
+    // Pesan pemilik dicatat sebagai riwayat grup, dan pemetaan hanya diperbarui dengan
+    // penanda yang terbukti mendarat di obrolan sampingan.
+    app.update(|d| {
+        if let Some(anchor) = anchor {
+            d.group_chats.insert(
+                key.clone(),
+                GroupChat {
+                    anchor_id: anchor.id,
+                    anchor_text: anchor.text,
+                    title: group_name.clone(),
+                    verified_side: true,
+                },
+            );
+        }
+        if let Ok(group) = groups::find(d, group_id) {
+            group.messages.push(GroupMessage {
+                id: new_id(),
+                name: "Anda".into(),
+                text: if text.is_empty() {
+                    body.files.iter().map(|f| format!("📎 {}", f.name)).collect::<Vec<_>>().join("\n")
+                } else {
+                    text.clone()
+                },
+                status: ReplyStatus::Done,
+                created_at_ms: now_ms(),
+                ..Default::default()
+            });
+            let extra = group.messages.len().saturating_sub(200);
+            group.messages.drain(..extra);
+        }
+        Ok(())
+    })?;
     done()
 }
 
@@ -1023,7 +1166,7 @@ async fn ui_layout<E: Engine>(
     local: axum::Extension<IsLocal>,
     Json(body): Json<LayoutBody>,
 ) -> Outcome {
-    if !local.0.0 {
+    if !local.0 .0 {
         return Err(Failure::new(StatusCode::FORBIDDEN, "hanya_di_laptop"));
     }
     app.engine.set_layout(body.covered, body.folded);
@@ -1037,7 +1180,7 @@ async fn show_window<E: Engine>(
     local: axum::Extension<IsLocal>,
     Json(body): Json<ShowBody>,
 ) -> Outcome {
-    if !local.0.0 {
+    if !local.0 .0 {
         return Err(Failure::new(StatusCode::FORBIDDEN, "hanya_di_laptop"));
     }
     app.account(&id)?;
@@ -1073,8 +1216,10 @@ async fn view<E: Engine>(
     }
     let device = device.id.clone();
     let size = 256 * 1024;
-    let local = local.0.0;
-    Ok(upgrade.max_message_size(size).on_upgrade(move |socket| stream(app, id, query.group, device, local, socket)))
+    let local = local.0 .0;
+    Ok(upgrade
+        .max_message_size(size)
+        .on_upgrade(move |socket| stream(app, id, query.group, device, local, socket)))
 }
 
 /// Gambar dikirim sebagai pesan biner, sisanya JSON.
@@ -1423,6 +1568,7 @@ async fn remove_agent<E: Engine>(State(app): Shared<E>, Path(id): Path<String>) 
             group.members.retain(|m| *m != id);
             group.roles.remove(&id);
         }
+        d.group_chats.retain(|key, _| !key.ends_with(&format!("|{id}")));
         Ok(())
     })?;
     done()
@@ -1535,7 +1681,20 @@ async fn edit_group<E: Engine>(
         let known = members(d);
         let group = groups::find(d, &id)?;
         body.apply(&known, group)?;
-        Ok(Json(group.clone()))
+        let (name, members) = (group.name.clone(), group.members.clone());
+        // Judul obrolan sampingan mengikuti nama grup; pemetaan anggota yang keluar dibuang.
+        d.group_chats.retain(|key, chat| {
+            let Some((group_id, account)) = key.split_once('|') else { return true };
+            if group_id != id {
+                return true;
+            }
+            if !members.iter().any(|m| m == account) {
+                return false;
+            }
+            chat.title = name.clone();
+            true
+        });
+        Ok(Json(groups::find(d, &id)?.clone()))
     })
 }
 
@@ -1551,6 +1710,7 @@ async fn remove_group<E: Engine>(State(app): Shared<E>, Path(id): Path<String>) 
     groups::stop(&app, &id)?;
     app.update(|d| {
         d.groups.retain(|g| g.id != id);
+        d.group_chats.retain(|key, _| !key.starts_with(&format!("{id}|")));
         Ok(())
     })?;
     done()
