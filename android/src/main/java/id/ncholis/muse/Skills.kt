@@ -85,7 +85,7 @@ fun ColumnScope.Skills(prefs: SharedPreferences) {
     val selected = entries.filter { it.skill == skill }
     Column(Modifier.weight(1f).padding(horizontal = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Koleksi", Modifier.weight(1f), style = type.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Koleksi", Modifier.weight(1f), style = type.headlineSmall)
             if (!premium) Button({ edit = Entry(skill) }, enabled = !reading) {
                 Icon(Icons.Default.Add, null, Modifier.size(18.dp))
                 Text(if (skill) " Buat skill" else " Buat prompt")
@@ -99,22 +99,21 @@ fun ColumnScope.Skills(prefs: SharedPreferences) {
         if (premium) {
             TextButton({ chooseMarkdown(false) }) { Text("Sudah punya filenya? Impor ke Prompt cepat") }
             Products()
-        } else LazyColumn(Modifier.weight(1f)) {
+        } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (selected.isEmpty()) item {
                 Text(if (skill) "Simpan instruksi untuk dipakai sebelum pesan di chat."
                     else "Simpan pesan yang sering kamu pakai. Kamu bisa mengeditnya sebelum mengirim.",
                     Modifier.padding(vertical = 18.dp), style = type.bodyMedium)
             }
             items(selected, key = { it.id }) { entry ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).clickable { edit = entry }.padding(vertical = 16.dp)) {
+                Surface(Modifier.animateItem().fillMaxWidth(), shape = MaterialTheme.shapes.large) { Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).clickable { edit = entry }.padding(18.dp, 16.dp)) {
                         Text(entry.name, style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(entry.description.ifBlank { entry.body }, style = type.bodySmall,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     IconButton({ remove = entry }) { Icon(Icons.Default.Delete, "Hapus " + entry.name) }
-                }
-                HorizontalDivider()
+                } }
             }
         }
         if (!premium) {

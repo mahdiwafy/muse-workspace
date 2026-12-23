@@ -46,9 +46,19 @@ async function refreshUnread() {
 
 function avatar(a) {
   const initials = a.alias.trim().split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0]).join('').toUpperCase();
-  const color = Array.from(a.id).reduce((n, c) => (n * 31 + c.codePointAt(0)) % 7, 0);
+  // Akun memakai warna menurut urutannya agar kamar yang berdekatan tidak sewarna.
+  const order = state.accounts.findIndex((x) => x.id === a.id);
+  const color = order >= 0 ? order % 7 : Array.from(a.id).reduce((n, c) => (n * 31 + c.codePointAt(0)) % 7, 0);
   return h('span', { className: 'avatar tone-' + color, ariaHidden: 'true' },
-    initials, h('i', { className: a.logged_in ? 'online' : 'away' }));
+    a.avatar ? h('img', { src: a.avatar, alt: '' }) : initials, h('i', { className: a.logged_in ? 'online' : 'away' }));
+}
+
+/** Wajah dengan cincin sisa kuota. */
+function face(a, f, tag = 'span', props = {}) {
+  const level = !f ? '' : f.left <= 0 ? ' empty' : f.left <= 20 ? ' low' : '';
+  const el = h(tag, { className: 'face' + level, ...props }, avatar(a));
+  el.style.setProperty('--left', (f?.left ?? 0) + '%');
+  return el;
 }
 
 function networkName(a) {
@@ -57,27 +67,30 @@ function networkName(a) {
   return own ? `VPN ${own.country} khusus`.replace('  ', ' ') : `VPN ${state.network.country}`.trim();
 }
 
+function networkChip(a) {
+  const name = networkName(a);
+  return h('span', { className: name === 'Tanpa VPN' ? 'net' : 'net on' }, h('i'), name);
+}
+
 function accountRow(a) {
   const q = a.logged_in ? a.quota : null;
   const f = fuel(q);
   const pending = busy.has(a.id) || waitingLogin.has(a.id);
   const status = busy.has(a.id) ? 'Memperbarui…' : waitingLogin.has(a.id) ? 'Menunggu login…'
-    : !a.logged_in ? 'Perlu login' : networkName(a);
+    : !a.logged_in ? 'Perlu login' : '';
   const level = !f ? '' : f.left <= 0 ? 'empty' : f.left <= 20 ? 'low' : 'full';
   const count = unreadAccounts[a.id]?.count;
-  const face = h('span', { className: 'account-face' }, avatar(a), count ? h('span', {
+  const portrait = h('span', { className: 'account-face' }, face(a, f), count ? h('span', {
     className: 'unread-count', textContent: count > 99 ? '99+' : count,
     ariaLabel: `${count} balasan belum dibaca`,
   }) : null);
-  const heading = h('span', { className: 'identity' }, face,
+  const heading = h('span', { className: 'identity' }, portrait,
     h('span', {}, h('strong', {}, h('span', { textContent: a.alias }), a.pinned ? icon('pin') : null),
-      h('span', { className: 'status', textContent: f?.extra && !pending ? status + ' · Tambahan' : status })));
+      status ? h('span', { className: 'status', textContent: status }) : h('span', { className: 'status' }, networkChip(a))));
   const value = f ? f.left + '%' : '—';
-  const bar = h('span', { className: 'gauge ' + level }, h('i'));
-  bar.style.setProperty('--left', (f?.left ?? 0) + '%');
   const quota = h('span', { className: 'quota ' + level },
     h('span', { className: 'sr', textContent: f ? (f.extra ? 'Sisa tambahan' : 'Sisa kuota') : 'Kuota belum terbaca' }),
-    h('b', { textContent: value }), bar);
+    h('b', { textContent: value }));
   const info = [q?.reset_text, q?.extra_value && 'Tambahan · ' + q.extra_value,
     a.tags.map((t) => '#' + t).join(' '), q && 'Diperbarui ' + ago(q.updated_at_ms)].filter(Boolean);
   const main = h('button', { className: 'choose', onclick: () => {
@@ -94,7 +107,110 @@ function accountRow(a) {
   return row;
 }
 
+const stopReply = (id) => api('POST', `/accounts/${id}/actions/click`, { stop: true, here: true });
+
+/** Isi halaman Muse yang sedang terbuka, per akun. */
+let glance = {};
+let glanceTimer;
+async function loadGlance() {
+  clearTimeout(glanceTimer);
+  if (document.body.dataset.tab !== 'akun' || document.visibilityState !== 'visible') return;
+  try {
+    const next = await api('GET', '/glance');
+    if (JSON.stringify(next) !== JSON.stringify(glance)) { glance = next; renderBoard(); }
+  } catch {}
+  glanceTimer = setTimeout(loadGlance, 4000);
+}
+document.addEventListener('visibilitychange', loadGlance);
+
+/** Satu panel per akun di papan: keadaan, sisa kuota, dan tombol yang paling dibutuhkan. */
+function station(a, index) {
+  const f = a.logged_in ? fuel(a.quota) : null;
+  const count = unreadAccounts[a.id]?.count;
+  const seen = a.logged_in ? glance[a.id] : null;
+  const request = seen?.approvals?.[0];
+  const [tone, label] = request ? ['ask', 'Menunggu Anda'] : seen?.working ? ['working', 'Sedang menulis']
+    : busy.has(a.id) ? ['ready', 'Memperbarui…'] : waitingLogin.has(a.id) ? ['login', 'Menunggu login…']
+    : !a.logged_in ? ['login', 'Perlu login'] : count ? ['unread', `${count} balasan baru`]
+    : f && f.left <= 0 ? ['rest', 'Kuota habis'] : ['ready', 'Siap'];
+  const open = () => { select(a.id, false); go('chat'); };
+  const portrait = face(a, f, 'button', { type: 'button', ariaLabel: `Buka Muse ${a.alias}`, onclick: open });
+  const room = portrait.firstChild.className.match(/tone-\d/)[0];
+  const says = request?.title || seen?.last;
+  const writing = seen?.working && !request;
+  const bubble = writing ? h('div', { className: 'bubble' }, dots())
+    : says ? h('div', { className: 'bubble' + (index >= 0 && spoken[a.id] !== undefined && spoken[a.id] !== says ? ' fresh' : '') }, h('p', { textContent: says, title: says })) : null;
+  if (says) spoken[a.id] = says;
+  const card = h('li', { className: `station ${tone} ${room}` },
+    h('div', { className: 'room' }, networkChip(a),
+      h('button', { className: 'bare', ariaLabel: 'Atur akun ' + a.alias, onclick: () => editAccount(a) }, icon('more')), portrait, bubble),
+    h('div', { className: 'station-info' },
+      h('div', { className: 'station-who' }, h('h3', { textContent: a.alias, title: a.alias }),
+        h('span', { className: 'station-left', textContent: f ? f.left + '%' : '', title: f?.extra ? 'Sisa kuota tambahan' : 'Sisa kuota' }),
+        h('span', { className: 'station-state', textContent: label }), f ? h('span', { className: 'meta', textContent: f.extra ? 'kuota tambahan' : 'sisa kuota' }) : null),
+      h('div', { className: 'station-actions' },
+        ...(request ? request.buttons.map((text, i) => h('button', {
+          className: i ? '' : 'answer', textContent: text,
+          onclick: guard(async () => {
+            await api('POST', `/accounts/${a.id}/actions/click`, { title: request.title, label: text, here: true });
+            delete glance[a.id];
+            renderBoard();
+          }),
+        })) : writing ? [h('button', { textContent: 'Hentikan', onclick: guard(() => stopReply(a.id)) })]
+          : [h('button', { className: tone === 'login' || tone === 'unread' ? 'primary' : '', textContent: tone === 'login' ? 'Masuk' : 'Buka Muse', onclick: open })]),
+        state.local && a.logged_in ? h('button', {
+          className: 'bare', ariaLabel: `Jendela kecil ${a.alias}`, title: 'Jendela kecil', onclick: guard(() => api('POST', `/accounts/${a.id}/pip`)),
+        }, icon('pip')) : null)));
+  card.style.setProperty('--i', Math.min(index, 8));
+  return card;
+}
+const dots = () => h('span', { className: 'dots', role: 'img', ariaLabel: 'Sedang menulis' }, ...[0, 1, 2].map((n) => {
+  const dot = h('i');
+  dot.style.setProperty('--n', n);
+  return dot;
+}));
+/** Ucapan terakhir tiap Muse, agar balon hanya bergerak saat isinya berganti. */
+const spoken = {};
+const stations = new Map();
+
+function renderBoard() {
+  const all = state.accounts;
+  const names = (list) => list.length === 1 ? list[0].alias : `${list.length} Muse`;
+  const waiting = all.filter((a) => a.logged_in && glance[a.id]?.approvals?.length);
+  const working = all.filter((a) => a.logged_in && glance[a.id]?.working);
+  const unread = all.filter((a) => unreadAccounts[a.id]?.count);
+  const login = all.filter((a) => !a.logged_in);
+  $('board-title').textContent = waiting.length ? `${names(waiting)} menunggu Anda` : unread.length ? `${names(unread)} sudah membalas`
+    : working.length ? `${names(working)} sedang menulis` : login.length ? `${names(login)} perlu login`
+    : all.length ? `${all.length} Muse siap dipakai` : 'Tambahkan Muse pertama Anda';
+  const top = best();
+  $('board-sub').textContent = !all.length ? 'Masuk ke Muse di jendela yang terbuka di laptop.' : top ? `Kuota terbanyak ada di ${top.alias}, ${fuel(top.quota).left}%.` : '';
+  $('board-best').hidden = !top || all.length < 2;
+  $('board-refresh').disabled = !all.length || busy.size > 0;
+  $('board-refresh').classList.toggle('spinning', busy.size > 0);
+  // Kartu yang isinya sama tidak dibuat ulang, supaya fokus dan geraknya tidak terputus.
+  const next = all.map((a, i) => {
+    const key = JSON.stringify([a, i, unreadAccounts[a.id]?.count, glance[a.id], busy.has(a.id), waitingLogin.has(a.id), networkName(a), state.local]);
+    const old = stations.get(a.id);
+    if (old?.key === key) return old.el;
+    const el = station(a, i);
+    stations.set(a.id, { key, el });
+    return el;
+  });
+  const box = $('stations');
+  next.forEach((el, i) => {
+    const there = box.children[i];
+    if (there === el) return;
+    if (there && !next.includes(there)) there.replaceWith(el); else box.insertBefore(el, there ?? null);
+  });
+  while (box.children.length > next.length) box.lastChild.remove();
+}
+$('board-best').onclick = () => $('best').click();
+$('board-refresh').onclick = () => $('refresh-all').click();
+$('board-add').onclick = () => $('add-account').click();
+
 function renderAccounts() {
+  renderBoard();
   const tags = [...new Set(state.accounts.flatMap((a) => a.tags))].sort();
   if (!tags.includes(tagFilter)) tagFilter = null;
   $('tags').replaceChildren(...tags.map((t) => h('button', {

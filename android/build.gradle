@@ -11,8 +11,8 @@ android {
         applicationId 'id.ncholis.muse'
         minSdk 28
         targetSdk 35
-        versionCode 15
-        versionName '0.1.0-beta09'
+        versionCode 16
+        versionName '0.1.0-beta10'
     }
     buildTypes {
         // Pertahankan tanda tangan alfa agar pemasangan beta tidak menghapus profil.
@@ -33,7 +33,7 @@ android {
 
 tasks.register('copyScripts', Sync) {
     from('../host/src/scripts') {
-        include 'quota.js', 'read_chat.js', 'send.js', 'submit.js', 'main_chat.js', 'tasks.js', 'network_activity.js', 'peers.js'
+        include 'quota.js', 'read_chat.js', 'send.js', 'submit.js', 'main_chat.js', 'tasks.js', 'network_activity.js', 'peers.js', 'peer_chat.js', 'avatar.js', 'actions.js', 'attach.js', 'connect.js', 'approve.js', 'glance.js'
     }
     from '../produk.json'
     from '../CHANGELOG.md'

@@ -1,10 +1,6 @@
-/* Kolom kuota sejajar agar akun bisa dibandingkan tanpa membuka detail. */
-.tank {
-  grid-area: 2 / 2; display: flex; flex-direction: column; gap: 12px;
-  border-right: 1px solid var(--line); padding: 0 18px;
-}
+.tank { flex-direction: column; gap: 12px; padding: 20px 18px 0; overflow: hidden; }
 .tank header { flex: none; gap: 4px; }
-.tank h2 { display: flex; align-items: baseline; gap: 7px; font-size: 1.06rem; }
+.tank h2 { display: flex; align-items: baseline; gap: 7px; font-size: 1.45rem; }
 #account-count { font-size: .94rem; font-weight: 550; color: var(--muted); }
 #add-account { order: 2; padding: 0 10px; min-height: 34px; font-size: .87rem; gap: 4px; }
 #refresh-all { min-height: 34px; width: 34px; }
@@ -27,7 +23,7 @@
 .chips [aria-pressed=true] { color: var(--accent); border-color: var(--accent); background: var(--tint); }
 #tags { max-height: 80px; overflow: auto; }
 .account-scroll { flex: 1; min-height: 0; margin: -8px -15px 0; padding: 4px 6px 12px; overflow: auto; overscroll-behavior: contain; }
-.account { position: relative; min-width: 0; border-radius: 10px; color: var(--ink); }
+.account { position: relative; min-width: 0; border-radius: 18px; color: var(--ink); }
 .account + .account { margin-top: 3px; }
 .account .choose {
   width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 5px;
@@ -36,29 +32,33 @@
 }
 .account .choose:active { transform: none; }
 .account .more { position: absolute; top: 13px; right: 4px; width: 33px; color: var(--muted); }
-.account[aria-current] { background: var(--tint); }
-.account[aria-current] .choose:enabled:hover { background: color-mix(in srgb,var(--accent) 5%,var(--tint)); }
+.account[aria-current] { background: var(--surface); }
+.account[aria-current] .choose:enabled:hover { background: var(--surface); }
 .identity { display: flex; gap: 10px; align-items: center; text-align: left; min-width: 0; }
 .identity > :last-child { min-width: 0; }
 .identity strong { display: flex; align-items: center; gap: 5px; font-weight: 720; font-size: .98rem; letter-spacing: -.015em; }
 .identity strong span, .identity h2, .identity p, .status { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .identity strong .icon { width: 13px; height: 13px; color: var(--accent); }
 .avatar {
-  position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px;
-  font-weight: 780; font-size: .87rem; letter-spacing: -.02em; background: #dce4ed; color: #354f6d;
+  position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
+  font-weight: 800; font-size: .87rem; letter-spacing: -.02em; background: var(--room); color: var(--ink);
 }
-.tone-1 { background: #e6def1; color: #5b3e7d; }
-.tone-2 { background: #cde5d9; color: #235944; }
-.tone-3 { background: #f8ddcb; color: #883e1c; }
-.tone-4 { background: #d6e7eb; color: #295963; }
-.tone-5 { background: #f4e6be; color: #71531a; }
-.tone-6 { background: #edd7df; color: #853d54; }
-.avatar i { position: absolute; bottom: -2px; right: -2px; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--surface); background: #ed9959; }
-.avatar i.online { background: #279a72; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.avatar i { position: absolute; bottom: -1px; right: -1px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--page); background: #ee8a45; }
+.avatar i.online { background: #1f9d76; }
+/* Cincin di sekeliling wajah menunjukkan sisa kuota. */
+.face {
+  --level: var(--accent); --track: color-mix(in srgb, var(--ink) 16%, transparent);
+  position: relative; display: inline-grid; flex: none; padding: 4px; border-radius: 50%;
+  background: conic-gradient(var(--level) var(--left), var(--track) 0); transition: --left .7s var(--ease);
+}
+.face.low { --level: var(--signal); }
+.face.empty { --level: var(--danger); }
+.face .avatar { outline: 3px solid var(--page); }
 .account-face { position: relative; display: inline-flex; }
 .unread-count {
-  position: absolute; top: -5px; right: -6px; min-width: 18px; padding: 1px 4px;
-  border-radius: 12px; background: #076b53; color: white; border: 1px solid var(--surface);
+  position: absolute; top: -4px; right: -5px; min-width: 20px; padding: 1px 5px;
+  border-radius: 12px; background: var(--call); color: var(--on-call); border: 2px solid var(--page);
   font-size: .68rem; text-align: center; font-weight: 700;
 }
 .status, .details { display: block; font-size: .81rem; font-weight: 510; line-height: 1.55; color: var(--muted); margin-top: 2px; }
@@ -68,12 +68,7 @@
 .quota { display: grid; justify-items: end; gap: 6px; --level: var(--accent); }
 .quota.low { --level: var(--signal); }
 .quota.empty { --level: var(--danger); }
-.quota b { font-size: .99rem; font-weight: 740; color: var(--level); line-height: 1.1; }
-.gauge {
-  width: 58px; height: 7px; background: light-dark(#d8dbd5, #454c46);
-  mask: repeating-linear-gradient(90deg,#000 0 8%, transparent 8% 10%);
-}
-.gauge i { display: block; width: var(--left); height: 100%; background: var(--level); }
+.quota b { font-size: 1.02rem; font-weight: 800; color: var(--level); line-height: 1.1; }
 .quick { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px; padding: 12px 0; border-top: 1px solid var(--line); }
 .quick button { font-size: .83rem; gap: 4px; }
 #best { padding-inline: 9px; }
@@ -81,7 +76,7 @@
 #network { width: auto; padding: 0 5px; }
 #network.enabled { color: var(--green); }
 @media (max-width: 859px) {
-  .tank { grid-area: 2 / 1; padding: 10px 17px 0; border: none; }
+  .tank { padding: 18px 17px 0; }
   .tank h2 { font-size: 1.36rem; }
   .tank .search input { font-size: 16px; }
   #add-account { min-height: 40px; padding-inline: 12px; }
@@ -91,7 +86,6 @@
   .account .more { top: 14px; width: 39px; }
   .identity strong { font-size: 1.04rem; }
   .quota b { font-size: 1.06rem; }
-  .gauge { width: clamp(54px, 20vw, 100px); }
   .quick { padding: 8px 0; }
   .quick button { font-size: .9rem; }
 }
@@ -100,3 +94,56 @@
   .quick { padding: 3px 0; }
   .account-scroll { margin-top: 0; }
 }
+
+/* Papan: satu kamar berwarna untuk tiap Muse. */
+.board { flex-direction: column; gap: 22px; padding: 30px var(--pad) 36px; }
+.board > header { flex-wrap: wrap; }
+.board > header > div { flex: 1 1 220px; }
+.board h2 { font-size: clamp(1.7rem, 1.1rem + 1.6vw, 2.5rem); }
+.with-team .board h2 { font-size: 1.7rem; }
+.board > header p { margin-top: 4px; color: var(--muted); font-size: 1rem; }
+#stations { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 18px; align-content: start; }
+.station { display: flex; flex-direction: column; border-radius: 26px; background: var(--surface); }
+.room { position: relative; display: flex; align-items: center; gap: 14px; min-height: 164px; padding: 44px 16px 16px; border-radius: 26px; background: var(--room); }
+.room > .net { position: absolute; top: 13px; left: 14px; }
+.room > .bare { position: absolute; top: 6px; right: 8px; color: var(--ink); }
+.room > .bare:hover { background: rgb(255 255 255 / .22); }
+.station .face { padding: 6px; border: 0; min-height: 0; background: conic-gradient(var(--level) var(--left), var(--track) 0); --level: var(--ink); }
+.station .face.low { --level: light-dark(#a02c05, #ffb088); }
+.station .face.empty { --level: light-dark(#a51633, #ffa3b1); }
+.station .face .avatar { width: 84px; height: 84px; font-size: 1.7rem; outline: 4px solid var(--room); }
+.station .face:only-of-type { margin-inline: auto; }
+.station .face:not(:has(~ .bubble)) { margin-inline: auto; }
+.station .avatar i { width: 17px; height: 17px; border: 3px solid var(--room); bottom: 2px; right: 2px; }
+.station.rest .avatar img { filter: grayscale(1) brightness(.8); }
+.bubble {
+  position: relative; flex: 1; min-width: 0; padding: 10px 13px; border-radius: 16px; background: var(--surface); color: var(--ink);
+  font-size: .9rem; line-height: 1.45; transform-origin: 0 50%;
+}
+.bubble::before { content: ""; position: absolute; left: -7px; top: 50%; width: 15px; height: 15px; translate: 0 -50%; rotate: 45deg; border-radius: 3px; background: inherit; }
+.bubble p { position: relative; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.station.ask .bubble { background: var(--call); color: var(--on-call); font-weight: 700; }
+.dots { display: inline-flex; gap: 5px; padding: 6px 2px; }
+.dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.station-info { flex: 1; display: grid; gap: 14px; align-content: space-between; padding: 14px 16px 16px; }
+.station-who { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; align-items: baseline; }
+.station h3 { font-size: 1.25rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.station-who > :nth-child(2n) { text-align: right; }
+.station-left { font-size: 1.25rem; font-weight: 800; letter-spacing: -.03em; }
+.station-state { font-size: .9rem; font-weight: 700; color: var(--muted); }
+.station.ready .station-state { color: var(--green); }
+.station:is(.unread, .working) .station-state { color: var(--accent); }
+.station:is(.login, .ask) .station-state { color: var(--signal); }
+.station-who .meta { font-size: .85rem; }
+.station-actions { display: flex; gap: 8px; }
+.station-actions button { min-height: 44px; }
+.station-actions button:not(.bare) { flex: 1; }
+.station-actions .bare { width: 46px; border-color: var(--line); }
+.station-actions button.answer { background: var(--call); color: var(--on-call); border-color: transparent; }
+.station-actions button.answer:enabled:hover { background: color-mix(in srgb, var(--call) 86%, white); color: var(--on-call); }
+/* Label jalur: menyala bila lewat VPN. */
+.net { display: inline-flex; align-items: center; gap: 6px; width: fit-content; padding: 2px 9px; border-radius: 99px; font-size: .76rem; font-weight: 700; background: var(--well); color: var(--soft); }
+.net i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.net.on { background: #0c3f31; color: #8df5d2; }
+.net.on i { background: #5ff0bf; box-shadow: 0 0 8px 2px #5ff0bf; }
+.room > .net:not(.on) { background: color-mix(in srgb, var(--surface) 62%, transparent); color: var(--ink); }

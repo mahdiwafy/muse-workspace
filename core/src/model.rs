@@ -15,6 +15,9 @@ pub struct Account {
     pub tasks: Option<TaskList>,
     /// Tetap memakai internet biasa walaupun VPN dinyalakan.
     pub direct: bool,
+    /// Avatar Muse sebagai data URL, disalin dari halaman akun.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -90,6 +93,8 @@ pub struct Data {
     pub account_networks: BTreeMap<String, Network>,
     /// Notifikasi Windows dimatikan.
     pub mute: bool,
+    /// Persetujuan di Muse ditekan otomatis. Mati kecuali pemilik menyalakannya sendiri.
+    pub auto_approve: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]

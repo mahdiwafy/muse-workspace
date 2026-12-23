@@ -17,19 +17,21 @@
     while (root && root !== document.body && !root.querySelector('ul,ol,[role="list"]')) root = root.parentElement;
     if (!root || root === document.body) return [];
     const list = root.querySelector('ul,ol,[role="list"]');
+    // Avatar tanpa foto menampilkan inisial di baris tersendiri; namanya ada di baris terakhir.
+    const contact = (e) => clean(e.getAttribute('aria-label') || (e.innerText || '').trim().split('\n').pop() || e.textContent);
     const rows = [...list.querySelectorAll('li,[role="listitem"]')].filter(visible)
       .map((row) => row.querySelector('button,[role="button"]') || row);
     if (action) {
       const connect = /^(connect|hubungkan|terhubung|sambungkan)$/i;
       const matches = rows.filter((row) => row.matches('button,[role="button"]') &&
-        (action.share ? connect.test(label(row)) : !connect.test(label(row)) && label(row) === action.name));
+        (action.share ? connect.test(label(row)) : !connect.test(label(row)) && contact(row) === action.name));
       if (matches.length === 1) {
         matches[0].click();
         return true;
       }
       return false;
     }
-    return rows.map(label)
+    return rows.map(pattern === connections ? contact : label)
       .filter((s) => s && !/https?:\/\//i.test(s)).slice(0, 60);
   };
   const page = headings.some((e) => network.test(title(e)));

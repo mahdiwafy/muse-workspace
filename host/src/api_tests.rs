@@ -81,6 +81,8 @@ impl View for FakeView {
 impl Engine for Fake {
     type View = FakeView;
 
+    async fn auto_approve(&self) {}
+
     async fn view(&self, _: &str, group: Option<&str>) -> Result<FakeView, EngineError> {
         self.check()?;
         if group.is_some() && !self.group_open.load(Ordering::SeqCst) {
@@ -168,13 +170,56 @@ impl Engine for Fake {
     async fn main_chat(&self, _: &str) -> Result<(), EngineError> {
         Ok(())
     }
+    async fn glance(&self) -> Vec<(String, Value)> {
+        self.shown.lock().unwrap().iter().map(|id| (id.clone(), json!({ "working": true }))).collect()
+    }
     async fn peer_states(&self) -> Vec<(String, Value)> {
         Vec::new()
     }
     async fn show_peers(&self, id: &str, _: Option<&str>, _: bool, _: bool) -> Result<(), EngineError> {
         self.show_login(id).await
     }
+    async fn peer_chat(&self, id: &str, contact: &str, file: &Value) -> Result<Value, EngineError> {
+        self.check()?;
+        if !file.is_null() {
+            return Ok(
+                serde_json::json!({ "file": { "name": file["name"], "data": "data:text/plain;base64,aGk=" } }),
+            );
+        }
+        let message =
+            serde_json::json!({"id": id, "from": contact, "mine": false, "time": "", "text": "SIAP"});
+        Ok(serde_json::json!({ "messages": [message], "avatars": {} }))
+    }
+    async fn avatar(&self, _: &str) -> Option<String> {
+        Some("data:image/webp;base64,AAAA".into())
+    }
+    async fn actions(&self, _: &str, click: &Value) -> Result<Value, EngineError> {
+        self.check()?;
+        if !click.is_null() {
+            self.shown.lock().unwrap().push(format!("klik:{}", click["label"].as_str().unwrap_or_default()));
+        }
+        Ok(serde_json::json!({ "approvals": [], "replies": ["Iya"] }))
+    }
+    async fn send_files(&self, id: &str, text: &str, files: &Value) -> Result<(), EngineError> {
+        self.shown.lock().unwrap().push(format!("berkas:{}", files[0]["name"].as_str().unwrap_or_default()));
+        self.send(id, text).await
+    }
+    async fn connect(&self, id: &str, step: &Value) -> Result<Value, EngineError> {
+        self.check()?;
+        let act = step["do"].as_str().unwrap_or_default();
+        self.filled.lock().unwrap().push(format!("{act}:{id}"));
+        // Sebelum diterima belum ada yang menunggu konfirmasi ketua.
+        let name = match act {
+            "pending" if step["wait"] != true => Value::Null,
+            "pending" => "Anggota".into(),
+            _ => "Ketua".into(),
+        };
+        Ok(serde_json::json!({ "link": "https://muse.ai/peer/accept#abc", "name": name, "detail": "izin" }))
+    }
     async fn open_invite(&self, id: &str, _: tauri::Url) -> Result<(), EngineError> {
+        self.show_login(id).await
+    }
+    async fn show_pip(&self, id: &str) -> Result<(), EngineError> {
         self.show_login(id).await
     }
     async fn show_login(&self, id: &str) -> Result<(), EngineError> {
@@ -278,6 +323,17 @@ async fn api_needs_device() {
     ] {
         assert_eq!(c.call(method, path, None).await.status, StatusCode::UNAUTHORIZED, "{method} {path}");
     }
+}
+
+#[tokio::test]
+async fn auto_approve_is_off_and_only_the_laptop_turns_it_on() {
+    let c = Client::new().await;
+    assert_eq!(c.get("/api/state").await.json()["auto_approve"], false);
+    let body = Some(json!({ "auto_approve": true }));
+    let remote = c.raw(c.request("PATCH", "/api/settings", REMOTE, body.clone())).await;
+    assert_eq!(remote.status, StatusCode::FORBIDDEN);
+    assert!(c.call("PATCH", "/api/settings", body).await.status.is_success());
+    assert_eq!(c.get("/api/state").await.json()["auto_approve"], true);
 }
 
 #[tokio::test]
@@ -387,6 +443,25 @@ async fn peer_invites_only_open_official_links_for_the_chosen_account() {
     assert_eq!(c.post(&path, json!({"text":link})).await.status, 200);
     assert_eq!(*c.app.engine.shown.lock().unwrap(), vec![id]);
     assert!(c.app.engine.sent.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn connecting_peers_never_accepts_on_its_own() {
+    let c = Client::new().await;
+    let (lead, member) = (c.add("Ketua").await, c.add("Anggota").await);
+    let path = format!("/api/accounts/{member}/network/connect");
+    assert_eq!(c.post(&path, json!({ "from": member })).await.status, 400);
+    let found = c.post(&path, json!({ "from": lead })).await.json();
+    assert_eq!(found, json!({ "name": "Ketua", "detail": "izin", "connected": null }));
+    let steps = || c.app.engine.filled.lock().unwrap().clone();
+    let asked = [format!("pending:{lead}"), format!("link:{lead}"), format!("read:{member}")];
+    assert_eq!(steps(), asked);
+    let found = c.post(&path, json!({ "from": lead, "accept": "Ketua" })).await.json();
+    assert_eq!(found, json!({ "confirm": "Anggota" }));
+    assert_eq!(steps()[3..], [format!("accept:{member}"), format!("pending:{lead}")]);
+    assert_eq!(c.post(&path, json!({ "from": lead, "confirm": "Anggota" })).await.status, 200);
+    assert_eq!(steps()[5], format!("confirm:{lead}"));
+    assert!(c.app.engine.shown.lock().unwrap().is_empty(), "tidak ada jendela yang dibuka");
 }
 
 #[tokio::test]
@@ -860,6 +935,19 @@ async fn group_members_are_checked() {
 }
 
 #[tokio::test]
+async fn group_holds_up_to_fifty_members() {
+    let c = Client::new().await;
+    let mut ids = Vec::new();
+    for n in 0..51 {
+        ids.push(c.add(&format!("Akun {n}")).await);
+    }
+    let body = json!({ "name": "x", "mode": "parallel", "members": ids });
+    assert_eq!(c.post("/api/groups", body).await.json()["error"], "anggota_kurang");
+    let body = json!({ "name": "x", "mode": "parallel", "members": ids[..50] });
+    assert_eq!(c.post("/api/groups", body).await.status, 200);
+}
+
+#[tokio::test]
 async fn alerts_name_the_account_and_respect_mute() {
     let c = Client::new().await;
     let id = c.add("Kerja").await;
@@ -1165,4 +1253,46 @@ async fn damaged_vpn_settings_still_block_direct_access() {
         .unwrap();
     c.app.apply_network().await;
     assert!(c.app.engine.network.lock().unwrap().0.is_some());
+}
+
+#[tokio::test]
+async fn peer_chat_and_send_go_through_the_leader_account() {
+    let c = Client::new().await;
+    let id = c.add("Ketua").await;
+    let chat = c.post(&format!("/api/accounts/{id}/network/chat"), json!({ "contact": "Riset" })).await;
+    assert_eq!(chat.json()["messages"][0]["text"], "SIAP");
+    let path = format!("/api/accounts/{id}/network/send");
+    for bad in [json!({ "to": [], "text": "Halo" }), json!({ "to": ["a\nb"], "text": "Halo" })] {
+        assert_eq!(c.post(&path, bad).await.status, 400);
+    }
+    assert!(c.app.engine.sent.lock().unwrap().is_empty());
+    assert_eq!(c.post(&path, json!({ "to": ["Riset", "Tulis"], "text": "Halo tim" })).await.status, 200);
+    let sent = c.app.engine.sent.lock().unwrap()[0].clone();
+    assert!(sent.contains("Muse milik: Riset, Tulis.") && sent.ends_with("\n\nHalo tim"));
+}
+
+#[tokio::test]
+async fn group_chat_handles_files_buttons_and_avatars() {
+    let c = Client::new().await;
+    let id = c.add("Ketua").await;
+    let base = format!("/api/accounts/{id}");
+    let file = c
+        .post(
+            &format!("{base}/network/file"),
+            json!({ "contact": "Riset", "message": "m1", "name": "a.txt" }),
+        )
+        .await;
+    assert_eq!(file.json()["name"], "a.txt");
+    let send = format!("{base}/network/send");
+    let bad = json!({ "to": ["Riset"], "text": "", "files": [{ "name": "../a", "data": "aGk=" }] });
+    assert_eq!(c.post(&send, bad).await.status, 400);
+    let good = json!({ "to": ["Riset"], "text": "", "files": [{ "name": "a.txt", "data": "aGk=" }] });
+    assert_eq!(c.post(&send, good).await.status, 200);
+    assert!(c.app.engine.shown.lock().unwrap().contains(&"berkas:a.txt".to_string()));
+    let actions = c.post(&format!("{base}/actions"), json!({})).await;
+    assert_eq!(actions.json()["replies"][0], "Iya");
+    let click = c.post(&format!("{base}/actions/click"), json!({ "label": "Iya" })).await;
+    assert_eq!(click.status, 200);
+    assert!(c.app.engine.shown.lock().unwrap().contains(&"klik:Iya".to_string()));
+    assert_eq!(c.app.account(&id).unwrap().avatar.as_deref(), Some("data:image/webp;base64,AAAA"));
 }

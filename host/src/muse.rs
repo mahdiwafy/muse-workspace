@@ -21,8 +21,8 @@ use std::{
 };
 use tauri::{
     webview::{cookie::time::OffsetDateTime, Cookie, NewWindowResponse},
-    AppHandle, Manager, PhysicalPosition, PhysicalSize, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
-    WindowEvent,
+    AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, Url, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, WindowEvent,
 };
 use tokio::{
     sync::{broadcast, oneshot, OwnedSemaphorePermit, Semaphore},
@@ -394,7 +394,11 @@ impl MuseEngine {
     async fn close(&self, id: &str) -> Result<(), EngineError> {
         self.slots.lock().remove(id);
         let Some(win) = self.app.get_webview_window(&label(id)) else { return Ok(()) };
-        if win.is_visible().unwrap_or(false) && !win.is_minimized().unwrap_or(true) {
+        // Ukuran jendela kecil tidak diingat.
+        if win.is_visible().unwrap_or(false)
+            && !win.is_minimized().unwrap_or(true)
+            && !win.is_always_on_top().unwrap_or(false)
+        {
             if let (Ok(at), Ok(size)) = (win.outer_position(), win.inner_size()) {
                 self.places.lock().unwrap().insert(id.into(), (at, size));
             }
@@ -454,6 +458,7 @@ impl MuseEngine {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let _ = handle.hide();
+                full_size(&handle);
             }
         });
         Ok(win)
@@ -494,6 +499,11 @@ pub async fn eval(win: &WebviewWindow, js: &str) -> Result<Value, String> {
 /// Menunggu halaman chat siap, lalu mengembalikan isinya.
 async fn ready(lease: &Lease) -> Result<Value, EngineError> {
     let win = &lease.win;
+    // Halaman Muse Network tidak punya kotak pesan maupun daftar obrolan.
+    if on_muse(win) && win.url().is_ok_and(|url| url.path().starts_with("/connections")) {
+        win.navigate(HOME.parse().expect("URL tetap")).map_err(|_| EngineError::PageChanged)?;
+        time::sleep(Duration::from_secs(2)).await;
+    }
     for _ in 0..40 {
         if on_muse(win) {
             if let Ok(chat) = eval(win, &read_chat(80)).await {
@@ -842,6 +852,9 @@ impl Engine for MuseEngine {
                 away += 1;
                 active = time::Instant::now();
                 if away >= 10 && lease.window.with(|s| s.viewers) == Some(0) {
+                    // Hanya alamat halaman dan jumlah pesan: isi obrolan tidak ikut dicatat.
+                    let path = lease.win.url().map(|u| u.path().to_string()).unwrap_or_default();
+                    eprintln!("obrolan grup berpindah: {path}, {} pesan terbaca", chat.messages.len());
                     return Err(EngineError::Moved);
                 }
                 continue;
@@ -1021,6 +1034,33 @@ impl Engine for MuseEngine {
         self.go_home(&lease, false).await
     }
 
+    async fn auto_approve(&self) {
+        let ids: Vec<_> = self.slots.lock().keys().cloned().collect();
+        for id in ids {
+            let Some(win) = self.app.get_webview_window(&label(&id)).filter(on_muse) else { continue };
+            if eval(&win, include_str!("scripts/approve.js"))
+                .await
+                .is_ok_and(|v| v["clicked"].as_u64() > Some(0))
+            {
+                eprintln!("persetujuan Muse ditekan otomatis untuk {id}");
+            }
+        }
+    }
+
+    async fn glance(&self) -> Vec<(String, Value)> {
+        let ids: Vec<_> = self.slots.lock().keys().cloned().collect();
+        let mut seen = Vec::new();
+        for id in ids {
+            let Some(win) = self.app.get_webview_window(&label(&id)).filter(on_muse) else { continue };
+            if let Ok(value) = eval(&win, include_str!("scripts/glance.js")).await {
+                if value["ok"] == true {
+                    seen.push((id, value));
+                }
+            }
+        }
+        seen
+    }
+
     async fn peer_states(&self) -> Vec<(String, Value)> {
         let ids: Vec<_> = self.slots.lock().keys().cloned().collect();
         let mut states = Vec::new();
@@ -1055,9 +1095,15 @@ impl Engine for MuseEngine {
         if !background {
             lease.win.show().and_then(|()| lease.win.set_focus()).map_err(|_| EngineError::Timeout)?;
         }
+        // Percakapan yang tertinggal terbuka menyembunyikan halaman di belakangnya.
+        if background && on_muse(&lease.win) {
+            let close = "(document.querySelector('[data-slot=\"dialog-close\"]')?.click(), '{}')";
+            let _ = eval(&lease.win, close).await;
+        }
         let mut js = include_str!("scripts/network_activity.js").replace("__OPEN_PANEL__", "false");
         let mut navigate = contact.is_some() || share;
-        for _ in 0..24 {
+        // Muse yang baru dibuka bisa butuh belasan detik sampai menunya muncul.
+        for _ in 0..60 {
             if on_muse(&lease.win) {
                 if let Ok(value) = eval(&lease.win, &js).await {
                     if matches!(value["status"].as_str(), Some("open" | "selected")) {
@@ -1078,6 +1124,74 @@ impl Engine for MuseEngine {
         Err(EngineError::PageChanged)
     }
 
+    async fn peer_chat(&self, id: &str, contact: &str, file: &Value) -> Result<Value, EngineError> {
+        let lease = self.lease(id).await?;
+        let moving = lease.window.moving.clone();
+        let _moving = moving.lock().await;
+        if self.asking(id) {
+            return Err(EngineError::InGroup);
+        }
+        let js = include_str!("scripts/peer_chat.js")
+            .replace("__FILE__", &file.to_string())
+            .replace("__CONTACT__", &Value::from(contact).to_string());
+        // Tandai jendela tidak lagi di obrolan utama, agar chat biasa kembali ke sana dulu.
+        lease.window.with(|s| s.group = Some(String::new())).ok_or(EngineError::Timeout)?;
+        // Langsung ke alamatnya: tombol menu tidak selalu tampil di halaman chat.
+        if on_muse(&lease.win) && lease.win.url().is_ok_and(|url| url.path() != "/connections") {
+            let url = format!("{HOME}connections").parse().map_err(|_| EngineError::PageChanged)?;
+            lease.win.navigate(url).map_err(|_| EngineError::PageChanged)?;
+            time::sleep(Duration::from_secs(1)).await;
+        }
+        // Mengambil isi lampiran butuh waktu lebih lama daripada membaca teks.
+        for _ in 0..if file.is_null() { 60 } else { 120 } {
+            if on_muse(&lease.win) {
+                if let Ok(value) = eval(&lease.win, &js).await {
+                    match value["status"].as_str() {
+                        Some("ok") => return Ok(value),
+                        Some("unavailable") => return Err(EngineError::NeedsLogin),
+                        _ => {}
+                    }
+                }
+            }
+            time::sleep(Duration::from_millis(350)).await;
+        }
+        Err(EngineError::PageChanged)
+    }
+
+    async fn avatar(&self, id: &str) -> Option<String> {
+        let win = self.app.get_webview_window(&label(id)).filter(on_muse)?;
+        let value = eval(&win, include_str!("scripts/avatar.js")).await.ok()?;
+        value["avatar"].as_str().filter(|a| a.starts_with("data:image/")).map(str::to_string)
+    }
+
+    async fn actions(&self, id: &str, click: &Value) -> Result<Value, EngineError> {
+        if self.asking(id) {
+            return Err(EngineError::InGroup);
+        }
+        let lease = self.personal(id, false).await?;
+        ready(&lease).await?;
+        let js = include_str!("scripts/actions.js").replace("__CLICK__", &click.to_string());
+        let value = eval(&lease.win, &js).await.map_err(|_| EngineError::Timeout)?;
+        if value["ok"] == true {
+            Ok(value)
+        } else {
+            Err(EngineError::PageChanged)
+        }
+    }
+
+    async fn send_files(&self, id: &str, text: &str, files: &Value) -> Result<(), EngineError> {
+        if self.asking(id) {
+            return Err(EngineError::InGroup);
+        }
+        let lease = self.personal(id, false).await?;
+        ready(&lease).await?;
+        fill(&lease.win, text, false).await?;
+        act(&lease.win, &include_str!("scripts/attach.js").replace("__FILES__", &files.to_string())).await?;
+        // Muse mengunggah lampiran dulu; tombol kirim yang ditekan terlalu cepat diabaikan.
+        time::sleep(Duration::from_secs(6)).await;
+        act(&lease.win, include_str!("scripts/submit.js")).await
+    }
+
     async fn open_invite(&self, id: &str, url: Url) -> Result<(), EngineError> {
         let lease = self.lease(id).await?;
         let moving = lease.window.moving.clone();
@@ -1089,8 +1203,70 @@ impl Engine for MuseEngine {
         lease.win.show().and_then(|()| lease.win.set_focus()).map_err(|_| EngineError::Timeout)
     }
 
+    async fn connect(&self, id: &str, step: &Value) -> Result<Value, EngineError> {
+        let lease = self.lease(id).await?;
+        let moving = lease.window.moving.clone();
+        let _moving = moving.lock().await;
+        if self.asking(id) {
+            return Err(EngineError::InGroup);
+        }
+        // Tandai jendela tidak lagi di obrolan utama, agar chat biasa kembali ke sana dulu.
+        lease.window.with(|s| s.group = Some(String::new())).ok_or(EngineError::Timeout)?;
+        let url = match step["do"].as_str() {
+            Some("link" | "pending" | "confirm") => Some(format!("{HOME}connections")),
+            Some("read") => step["url"].as_str().map(str::to_string),
+            // Menerima undangan hanya di halaman undangan yang sudah ditampilkan ke pemilik.
+            _ => None,
+        };
+        if let Some(url) = url {
+            let url = url.parse().map_err(|_| EngineError::PageChanged)?;
+            lease.win.navigate(url).map_err(|_| EngineError::PageChanged)?;
+            time::sleep(Duration::from_secs(1)).await;
+        }
+        let js = include_str!("scripts/connect.js").replace("__STEP__", &step.to_string());
+        let mut seen = Value::Null;
+        for _ in 0..60 {
+            if on_muse(&lease.win) {
+                if let Ok(value) = eval(&lease.win, &js).await {
+                    match value["status"].as_str() {
+                        Some("ok") => return Ok(value),
+                        Some("unavailable") => return Err(EngineError::NeedsLogin),
+                        _ => seen = value,
+                    }
+                }
+            }
+            time::sleep(Duration::from_millis(350)).await;
+        }
+        // Hanya path dan label tombol: tautan undangan tidak pernah ikut.
+        eprintln!("sambung {} gagal: {} {}", step["do"], seen["path"], seen["buttons"]);
+        Err(EngineError::PageChanged)
+    }
+
+    async fn show_pip(&self, id: &str) -> Result<(), EngineError> {
+        let lease = self.lease(id).await?;
+        let win = &lease.win;
+        let small = || -> tauri::Result<()> {
+            // Diperkecil dengan zoom agar Muse tetap memakai tata letak yang dibaca aplikasi.
+            win.set_zoom(0.6)?;
+            win.set_size(LogicalSize::new(480.0, 640.0))?;
+            win.set_always_on_top(true)?;
+            win.set_title("Muse, jendela kecil")?;
+            if let Some(screen) = win.primary_monitor()? {
+                let (size, scale) = (screen.size(), screen.scale_factor());
+                let x = size.width as f64 - 500.0 * scale;
+                let y = size.height as f64 - 710.0 * scale;
+                win.set_position(PhysicalPosition::new(x.max(0.0), y.max(0.0)))?;
+            }
+            win.unminimize()?;
+            win.show()?;
+            win.set_focus()
+        };
+        small().map_err(|_| EngineError::Timeout)
+    }
+
     async fn show_login(&self, id: &str) -> Result<(), EngineError> {
         let lease = self.lease(id).await?;
+        full_size(&lease.win);
         lease.win.show().and_then(|()| lease.win.set_focus()).map_err(|_| EngineError::Timeout)
     }
 
@@ -1140,6 +1316,17 @@ impl Engine for MuseEngine {
             lease.win.set_cookie(cookie.build()).map_err(|_| EngineError::Timeout)?;
         }
         lease.win.navigate(HOME.parse().expect("URL tetap")).map_err(|_| EngineError::Timeout)
+    }
+}
+
+/// Mengembalikan jendela kecil ke jendela Muse biasa.
+fn full_size(win: &WebviewWindow) {
+    if win.is_always_on_top().unwrap_or(false) {
+        let _ = win.set_always_on_top(false);
+        let _ = win.set_zoom(1.0);
+        let _ = win.set_title("muse-workspace: login Muse");
+        let _ = win.set_size(LogicalSize::new(1100.0, 820.0));
+        let _ = win.center();
     }
 }
 

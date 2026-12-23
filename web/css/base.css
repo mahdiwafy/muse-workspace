@@ -4,37 +4,63 @@
   font-weight: 200 800;
   font-display: swap;
 }
+/* Sisa kuota didaftarkan sebagai angka agar cincinnya bisa bergerak halus. */
+@property --left { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
 :root {
   color-scheme: light dark;
-  --ink: light-dark(#21231f, #f2f2ef);
-  --soft: light-dark(#474a44, #cdcec8);
-  --muted: light-dark(#676b64, #a7ada5);
-  --page: light-dark(#f6f6f3, #161816);
-  --surface: light-dark(#fff, #1e211f);
-  --well: light-dark(#efefeb, #2b2e2b);
-  --line: light-dark(#e1e2dc, #383c37);
-  --accent: light-dark(#226354, #93d7bf);
-  --tint: light-dark(#e0efe8, #243c34);
-  --action: #225e50;
-  --green: light-dark(#087659, #65e3bb);
-  --warning: light-dark(#905613, #ffcb80);
-  --danger: light-dark(#be3049, #ff91a0);
-  --signal: light-dark(#bd421a, #ff986c);
-  --ease: cubic-bezier(.2,.8,.2,1);
-  --panel: clamp(310px, 23vw, 366px);
-  --pad: clamp(16px, 2vw, 32px);
+  --ink: light-dark(#14231d, #eef6f1);
+  --soft: light-dark(#35483f, #cfddd5);
+  --muted: light-dark(#54675d, #a2b9ae);
+  --page: light-dark(#f1f5f0, #13211c);
+  --surface: light-dark(#fff, #1b2c25);
+  --well: light-dark(#e4ebe4, #263b33);
+  --line: light-dark(#d5dfd6, #30493f);
+  --accent: light-dark(#0f6650, #86e3c4);
+  --tint: light-dark(#cfeedf, #204a3d);
+  --action: light-dark(#0f6650, #86e3c4);
+  --on-action: light-dark(#fff, #06281e);
+  --green: light-dark(#0b7355, #6be5bd);
+  --warning: light-dark(#8a4b00, #ffc978);
+  --danger: light-dark(#b3263f, #ff98a6);
+  --signal: light-dark(#b83c0f, #ff9d6b);
+  --call: #ff9360; --on-call: #351404;
+  --shell: light-dark(#0f4a3a, #0a3b2e); --shell-ink: #c0e2d4; --shell-on: rgb(255 255 255 / .1);
+  --ease: cubic-bezier(.23,1,.32,1);
+  --spring: linear(0, .36 9%, .84 20%, 1.06 30%, 1.09 37%, 1.03 52%, .99 68%, 1);
+  --panel: clamp(300px, 23vw, 350px);
+  --pad: clamp(16px, 2.2vw, 34px);
   font: 14px/1.55 "Plus Jakarta Sans", "Segoe UI", sans-serif;
   color: var(--ink);
-  background: var(--page);
+  background: var(--shell);
   -webkit-font-smoothing: antialiased;
   font-variant-numeric: tabular-nums;
-  accent-color: var(--action);
+  accent-color: var(--accent);
 }
+:root[data-palette=nila] {
+  --ink: #f4f2ff; --soft: #d6d5ee; --muted: #bdbce0; --page: #20223f; --surface: #2a2d50; --well: #363a62; --line: #454a7c;
+  --accent: #5ee0b5; --tint: #2b4a5c; --action: #5ee0b5; --on-action: #14162b;
+  --green: #5ee0b5; --warning: #ffcb57; --danger: #ff9dab; --signal: #ffa184;
+  --shell: #12142a; --shell-ink: #bdbce0;
+}
+:root[data-palette=meja] {
+  --ink: #14213d; --soft: #33405f; --muted: #4a5573; --page: #eef1f7; --surface: #fff; --well: #e0e6f2; --line: #d0d7e8;
+  --accent: #1f3468; --tint: #ffe49c; --action: #14213d; --on-action: #fff;
+  --green: #0f6b4a; --warning: #7a5200; --danger: #b02a43; --signal: #b23a16;
+  --shell: #14213d; --shell-ink: #c4cbe0;
+}
+/* Warna kamar tiap Muse, dipilih dari id akunnya. */
+.tone-0 { --room: light-dark(#b9d5f3, #28496c); }
+.tone-1 { --room: light-dark(#d4c5f1, #46396d); }
+.tone-2 { --room: light-dark(#aee2c5, #1d5b45); }
+.tone-3 { --room: light-dark(#ffc7a0, #76401f); }
+.tone-4 { --room: light-dark(#a8dfe2, #1b575d); }
+.tone-5 { --room: light-dark(#fadd83, #675013); }
+.tone-6 { --room: light-dark(#f8bfd0, #6d324a); }
 * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 35%, transparent) transparent; }
 ::selection { background: var(--tint); color: var(--accent); }
 body, h1, h2, h3, p, ul { margin: 0; padding: 0; }
 body { overflow: hidden; }
-h1, h2, h3 { font-weight: 750; line-height: 1.3; letter-spacing: -.025em; }
+h1, h2, h3 { font-weight: 800; line-height: 1.22; letter-spacing: -.03em; text-wrap: balance; }
 h1 { font-size: 1.35rem; }
 h2 { font-size: 1.2rem; }
 h3 { font-size: 1.05rem; }
@@ -54,18 +80,18 @@ header > :first-child { flex: 1; min-width: 0; }
 button, select, input, textarea { font: inherit; color: inherit; }
 button, .button {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-  min-height: 38px; padding: 0 13px; border: 1px solid var(--line); border-radius: 8px;
+  min-height: 40px; padding: 0 15px; border: 1px solid var(--line); border-radius: 12px;
   background: var(--surface); color: var(--soft); font-weight: 650; font-size: .92rem;
   line-height: 1.35; cursor: pointer; white-space: nowrap; text-decoration: none;
   transition: background-color .15s, color .15s, transform .13s var(--ease);
 }
-.bare { padding: 0; width: 38px; border-color: transparent; background: transparent; flex: none; }
-button.primary { background: var(--action); color: white; border-color: transparent; }
+.bare { padding: 0; width: 40px; border-color: transparent; background: transparent; flex: none; }
+button.primary { background: var(--action); color: var(--on-action); border-color: transparent; }
 button.danger { color: var(--danger); background: var(--surface); border-color: var(--line); }
 button.primary.danger { color: white; background: #b42b42; }
 @media (hover: hover) {
   button:enabled:hover, .button:hover { color: var(--ink); background-color: var(--well); }
-  button.primary:enabled:hover { background: #17473b; color: white; }
+  button.primary:enabled:hover { background: color-mix(in srgb, var(--action) 85%, black); color: var(--on-action); }
   button.danger:enabled:hover { background: #9c2138; color: white; }
 }
 button:active:not(:disabled) { transform: scale(.97); }
@@ -73,16 +99,66 @@ button:disabled { opacity: .48; cursor: default; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 input, textarea, select {
   width: 100%; min-width: 0; min-height: 42px; padding: 9px 12px;
-  border: 1px solid var(--line); border-radius: 8px; background: var(--surface); caret-color: var(--accent);
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface); caret-color: var(--accent);
 }
 ::placeholder { color: var(--muted); opacity: 1; }
 label { display: block; margin: 15px 0 6px; font-size: .94rem; font-weight: 650; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 42px; margin: 0; font-weight: 500; overflow-wrap: anywhere; }
 .check input { width: 18px; min-height: 18px; height: 18px; flex: none; }
+/* Saklar di Pengaturan. */
+.setting .check input {
+  appearance: none; position: relative; width: 46px; height: 28px; min-height: 28px; padding: 0; order: 1; margin-left: auto;
+  border: 0; border-radius: 99px; background: light-dark(#9fb0a6, #4c665b); cursor: pointer; transition: background-color .2s;
+}
+.setting .check input::before { content: ""; position: absolute; top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: translate .28s var(--spring); }
+.setting .check input:checked { background: var(--accent); }
+.setting .check input:checked::before { translate: 18px 0; background: var(--on-action); }
 @media (max-width: 859px) {
   button, .button { min-height: 42px; }
   input:not([type=checkbox]), select, textarea { font-size: 16px; }
 }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+:root[data-motion=off] :is(*, *::before, *::after) { transition-duration: 0s !important; animation-duration: 0s !important; }
+
+/* Gerak: menandai perpindahan, balasan baru, dan Muse yang sedang bekerja. */
+:root[data-motion=on] {
+  button, .button { transition: scale .16s var(--ease), background-color .16s, color .16s, border-color .16s; }
+  :is(button, .button):active:not(:disabled) { scale: .96; }
+  [data-view] { transition: opacity .24s var(--ease), translate .3s var(--ease); }
+  @starting-style { [data-view] { opacity: 0; translate: 0 14px; } }
+  nav::before { transition: translate .42s var(--spring); }
+  nav button[aria-current] .icon { animation: hop .42s var(--ease); }
+  .peer-msg.wait, .notice, .group-tile-note, .slash { transition: opacity .22s var(--ease), translate .22s var(--ease); }
+  @starting-style { .peer-msg.wait, .notice, .group-tile-note, .slash { opacity: 0; translate: 0 10px; } }
+  .msg.new { animation: rise .32s var(--ease) both; }
+  #send[aria-busy=true] .icon { animation: launch .7s var(--ease) infinite; }
+
+  #stations.enter .station { animation: rise .46s var(--ease) both; animation-delay: calc(var(--i) * 50ms); }
+  #stations.enter .face { animation: fill .9s var(--ease) both; animation-delay: calc(var(--i) * 50ms + 120ms); }
+  #stations.enter .avatar { animation: pop .5s var(--spring) both; animation-delay: calc(var(--i) * 50ms + 90ms); }
+  #stations.enter .bubble, .bubble.fresh { animation: speak .42s var(--spring) both; }
+  #stations.enter .bubble { animation-delay: calc(var(--i) * 50ms + 260ms); }
+  .station .avatar { transition: translate .3s var(--spring); }
+  .station.working .face, .group-tile.working .avatar { animation: bob 1.5s ease-in-out infinite; }
+  .station.ask .face { animation: knock 2.6s ease-in-out infinite; }
+  .station.unread .face { animation: bob 1.5s ease-in-out 3; }
+  .dots i { animation: dot 1.1s ease-in-out infinite; animation-delay: calc(var(--n) * .14s); }
+  .net.on i { animation: glow 2s ease-in-out infinite; }
+  .page.enter :is(.setting, .page li, #tasks li, #groups li) { animation: rise .36s var(--ease) both; }
+  #groups.enter > li, .page.enter li { animation: rise .4s var(--ease) both; animation-delay: calc(min(sibling-index(), 9) * 35ms); }
+  dialog { transition: opacity .2s var(--ease), translate .26s var(--ease), overlay .2s allow-discrete, display .2s allow-discrete; opacity: 0; translate: 0 16px; }
+  dialog[open] { opacity: 1; translate: 0; }
+  @starting-style { dialog[open] { opacity: 0; translate: 0 16px; } }
 }
+@media (hover: hover) {
+  :root[data-motion=on] .station:hover .avatar { translate: 0 -5px; }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(16px); } }
+@keyframes pop { from { opacity: 0; transform: scale(.7); } }
+@keyframes speak { from { opacity: 0; transform: scale(.85); } }
+@keyframes fill { from { --left: 0%; } }
+@keyframes hop { 40% { transform: translateY(-4px); } }
+@keyframes bob { 50% { transform: translateY(-5px); } }
+@keyframes knock { 0%, 72%, 100% { transform: rotate(0); } 78%, 90% { transform: rotate(-7deg); } 84%, 96% { transform: rotate(7deg); } }
+@keyframes dot { 0%, 60%, 100% { transform: translateY(0); opacity: .55; } 30% { transform: translateY(-4px); opacity: 1; } }
+@keyframes launch { 60% { transform: translateY(-14px); opacity: 0; } 61% { transform: translateY(14px); opacity: 0; } }
+@keyframes glow { 50% { opacity: .45; scale: .75; } }

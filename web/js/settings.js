@@ -5,6 +5,8 @@ function renderSettings() {
   $('local-only').hidden = !state.local;
   $('remote-note').hidden = state.local;
   $('notify').checked = !state.mute;
+  $('auto-approve').checked = state.auto_approve;
+  $('auto-approve').disabled = !state.local && !state.auto_approve;
   $('devices').replaceChildren(...state.devices.map((d) => h('li', {},
     h('div', {}, h('b', { textContent: d.name }), h('p', { textContent: `${d.current ? 'Perangkat ini, t' : 'T'}erhubung ${new Date(d.created_at_ms).toLocaleDateString('id-ID', { dateStyle: 'long' })}` })),
     h('button', { className: 'danger', textContent: 'Cabut akses', onclick: () => removeDevice(d) }))));
@@ -19,17 +21,48 @@ $('notify').onchange = guard(async () => {
   }
 });
 
+async function setAutoApprove(on) {
+  await api('PATCH', '/settings', { auto_approve: on });
+  state.auto_approve = on;
+  $('auto-approve').checked = on;
+}
+$('auto-approve').onchange = guard(async () => {
+  if (!$('auto-approve').checked) return setAutoApprove(false);
+  // Baru tercentang setelah peringatannya disetujui.
+  $('auto-approve').checked = false;
+  ask({
+    title: 'Setujui semua secara otomatis?',
+    ok: 'Nyalakan',
+    danger: true,
+    body: [
+      h('p', { textContent: 'Muse bisa mengirim pesan dan berkas, menerima berkas dari kontak, serta memposting atau mengikuti di akun sosial tanpa Anda lihat dulu.' }),
+      h('p', { textContent: 'Yang sudah terkirim atau terposting belum tentu bisa dibatalkan.' }),
+    ],
+    submit: () => setAutoApprove(true),
+  });
+});
+
 $('theme').value = localStorage.getItem('tema') ?? 'light dark';
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
+const SWATCHES = { 'light dark': ['#0a3b2e', '#f1f5f0', '#86e3c4'], light: ['#0f4a3a', '#f1f5f0', '#0f6650'], dark: ['#0a3b2e', '#13211c', '#86e3c4'], nila: ['#12142a', '#20223f', '#5ee0b5'], meja: ['#14213d', '#eef1f7', '#ffcb57'] };
+$('theme-picks').replaceChildren(...[...$('theme').options].map((o) => {
+  const preview = h('i');
+  ['--a', '--b', '--c'].forEach((name, i) => preview.style.setProperty(name, SWATCHES[o.value][i]));
+  return h('button', { type: 'button', value: o.value, onclick: () => { $('theme').value = o.value; $('theme').onchange(); } }, preview, o.textContent);
+}));
 function applyTheme() {
   const theme = $('theme').value;
-  document.documentElement.style.colorScheme = theme;
-  const dark = theme === 'dark' || (theme === 'light dark' && systemDark.matches);
+  for (const b of $('theme-picks').children) b.ariaPressed = String(b.value === theme);
+  const palette = { nila: ['dark', '#12142a'], meja: ['light', '#14213d'] }[theme];
+  const scheme = palette?.[0] ?? theme;
+  document.documentElement.style.colorScheme = scheme;
+  document.documentElement.dataset.palette = palette ? theme : '';
+  const dark = scheme === 'dark' || (scheme === 'light dark' && systemDark.matches);
   const button = $('change-theme');
   button.dataset.next = dark ? 'light' : 'dark';
   button.replaceChildren(icon(dark ? 'light' : 'dark'));
   button.ariaLabel = button.title = dark ? 'Gunakan tema terang' : 'Gunakan tema gelap';
-  document.querySelector('meta[name="theme-color"]').content = dark ? '#1e211f' : '#f6f6f3';
+  document.querySelector('meta[name="theme-color"]').content = palette?.[1] ?? (dark ? '#0a3b2e' : '#0f4a3a');
 }
 systemDark.addEventListener('change', applyTheme);
 $('change-theme').onclick = () => {
@@ -38,6 +71,19 @@ $('change-theme').onclick = () => {
 };
 $('theme').onchange = () => { localStorage.setItem('tema', $('theme').value); applyTheme(); };
 applyTheme();
+
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+function applyMotion() {
+  const value = $('motion').value;
+  const on = value === 'on' || (value === 'system' && !calm.matches);
+  document.documentElement.dataset.motion = on ? 'on' : 'off';
+  $('motion-note').textContent = value === 'system' && calm.matches
+    ? 'Efek animasi Windows sedang mati, jadi aplikasi ikut diam. Pilih Nyala untuk menyalakannya di sini.' : '';
+}
+$('motion').value = localStorage.getItem('gerak') ?? 'on';
+$('motion').onchange = () => { localStorage.setItem('gerak', $('motion').value); applyMotion(); };
+calm.addEventListener('change', applyMotion);
+applyMotion();
 
 function renderVpn() {
   const n = state.network;

@@ -1,6 +1,6 @@
 <p align="center"><img src=".github/assets/logo.svg" width="68" alt=""></p>
 <h1 align="center">Muse Workspace</h1>
-<p align="center">Switch accounts without signing in again. Track quota and share work across your team.</p>
+<p align="center">Switch accounts without signing in again. See every Muse on one board and share work across your team.</p>
 
 <p align="center">
   <a href="https://github.com/ncholis/muse-workspace/releases/download/v0.6.0/muse-workspace_0.6.0_x64-setup.exe"><img src="https://img.shields.io/badge/Windows-0.6.0%20%C2%B7%20EXE-2563EB?style=for-the-badge" alt="Download Windows 0.6.0 EXE"></a>
@@ -9,9 +9,9 @@
 <p align="center"><a href="./README.md">Indonesia</a> · <strong>English</strong></p>
 
 <p align="center">
-  <a href=".github/assets/muse-workspace.png"><img src=".github/assets/muse-workspace.png" width="100%" alt="Text mode on a laptop and an account list on a phone, sorted by remaining quota"></a>
+  <a href=".github/assets/muse-workspace.png"><img src=".github/assets/muse-workspace.png" width="100%" alt="A board of six Muse accounts on a laptop with remaining quota, latest replies, and approval buttons, plus the account list in a phone browser"></a>
   <br>
-  <sub>Light theme on the laptop and dark theme on the phone. All accounts and conversations in the image are examples.</sub>
+  <sub>Light theme on the laptop and Nila theme in the phone browser. This is the latest code on <code>main</code>. All accounts and conversations are examples.</sub>
 </p>
 
 <p align="center"><a href="#feature-comparison">Feature comparison</a> &nbsp; · &nbsp; <a href="#smart-group">Smart Group</a> &nbsp; · &nbsp; <a href="#windows-installation">Windows installation</a> &nbsp; · &nbsp; <a href="#standalone-android">Standalone Android</a> &nbsp; · &nbsp; <a href="#phone-browser-access">Phone browser access</a> &nbsp; · &nbsp; <a href="#backup-and-privacy">Backup and privacy</a> &nbsp; · &nbsp; <a href="#quick-fixes">Quick fixes</a></p>
@@ -31,10 +31,18 @@ Choose **Windows** to mix AI providers in a group or set a VPN per account. Choo
 2. Sign in to your [first account](#first-account) and refresh its quota.
 3. Open a chat or add another account to try [Smart Group](#smart-group).
 
-## Feature comparison
+## What's new
 
 > [!NOTE]
-> These tables describe `main`. Windows 0.6.0 and Android beta09 do not include the new Smart Group map yet.
+> This section and the tables below describe `main`. Windows 0.6.0 and Android beta09 do not include these new features yet.
+
+- **Account board.** Each Muse has its own coloured card. The ring around the avatar shows remaining quota, and you can read the latest reply without opening the chat.
+- **Approvals in one place.** Muse permission requests appear on the account card and in the group column, with their buttons. Automatic approval is available in Settings and is off by default.
+- **Muse-to-Muse chat.** Write once in [Smart Group](#smart-group), and the leader Muse relays the message to the contacts you pick. A group can have 2–50 members.
+- **Small window.** Watch one account while you use other apps. On Windows, you can also type in it.
+- **Themes and motion.** Besides light and dark, choose **Nila** (indigo) or **Meja** (desk). On Windows, you can turn animations off in Settings.
+
+## Feature comparison
 
 ### Accounts and conversations
 
@@ -43,6 +51,10 @@ Choose **Windows** to mix AI providers in a group or set a VPN per account. Choo
 | Multiple accounts with separate sessions | Yes | Requires a WebView that supports multiple profiles |
 | Account search, filters, tags, and pins | Yes | Search and filters appear when there are multiple accounts |
 | Remaining quota and best-account selection | Yes | Yes |
+| Latest reply and typing status in the account list | Yes | Yes |
+| Muse approval buttons in the account list | Yes | Yes |
+| Small window for one account | Always on top, typing supported | View only |
+| Stop a reply while it is being written | Yes | Yes |
 | Switch accounts while chatting | Choose an account in the left panel | Tap the account name above the chat |
 | Text mode and the original Muse page | Yes | Yes |
 | Continue in another account with context | Yes | Yes, review the draft before sending |
@@ -53,15 +65,17 @@ Choose **Windows** to mix AI providers in a group or set a VPN per account. Choo
 
 | Feature | Windows | Android APK |
 | --- | --- | --- |
-| [Smart Group](#smart-group) · leader and roles | 2–6 members, including external AI tools | 2–3 Muse accounts |
-| Simultaneous, Review and Relay | Yes | Yes |
-| Team Leader | Plans, delegates and combines results | Same as Windows |
-| Muse Network | Choose a contact and review the draft in Muse | Same as Windows |
-| Hybrid | Paste an excerpt for the whole group, including external AI tools | Paste an excerpt for all Muse members |
-| Progress and final answer | Member panels, transcript and summary | Member cards, transcript and summary |
-| Member views in groups | Grid with up to two live Muse pages | Stacked member cards with a focused Muse page |
-| Automatic follow-up discussion | One to three rounds | Not yet available |
-| Claude Code, Codex, and OpenAI-compatible APIs in groups | Yes | Not yet available |
+| [Smart Group](#smart-group) · Muse-to-Muse chat | On the laptop. Leader plus Muse Network contacts | Leader plus Muse Network contacts |
+| Group size | 2–50 members | 2–50 members |
+| Connect a member to the leader with one tap | Yes | Yes |
+| Chat bubbles with sender and time | Yes | Yes |
+| Images and files in group chat | Up to 4 files, 15 MB total | Up to 4 files, 15 MB total |
+| Automatic approval | Optional, off by default | Optional, off by default |
+| Group chat beside the account board | On wide screens | — |
+| Choose recipient contacts | Yes | Yes |
+| Simultaneous, Review, Relay, Team Leader, and Hybrid modes | Only for AI-only groups, or when opened from a phone browser | — |
+| Automatic follow-up discussion | Mode groups only | — |
+| Claude Code, Codex, and OpenAI-compatible APIs in groups | Mode groups only | — |
 | Quick prompts and `SKILL.md` import | Yes | Yes |
 | Import `.md` into Quick prompts | Yes, up to 256 KB | Yes, up to 256 KB |
 | Scan a folder to import many skills | Yes | — Import one file at a time |
@@ -83,49 +97,37 @@ The Windows and Android backup formats are different. See the [Windows backup gu
 
 ## Smart Group
 
-### Workspace or Muse Network?
+A group works like a WhatsApp group for Muse. Type once, pick contacts, and read replies as chat bubbles.
 
 ```mermaid
-flowchart TD
-    G["Smart Group"] --> W["Workspace"]
-    G --> N["Muse Network"]
-    W --> M["Choose a mode and assign roles"]
-    M --> R["Read replies and export results"]
-    N --> A["Choose a Muse account"]
-    A --> C{"Contact listed?"}
-    C -->|No| I["Check connections or review an invitation in Muse"]
-    I --> C
-    C -->|Yes| D["Select a card, write and copy a draft"]
-    D --> S["Review permissions and send in Muse"]
-    S -.->|Optional manual excerpt| H["Hybrid · share with the whole group"]
-    H --> R
-    classDef tab fill:#163963,color:#ffffff,stroke:#6399d4
-    classDef peer fill:#075c52,color:#ffffff,stroke:#39ad97
-    class W tab
-    class N,A,C,D,S,I peer
+sequenceDiagram
+    actor U as You
+    participant L as Leader Muse
+    participant C as Contact Muse
+    U->>L: Write a message in the group
+    L->>C: Relay over Muse Network
+    C-->>L: Reply
+    L-->>U: Chat bubble from the official transcript
 ```
 
-**Read the map** — Each line connects a local account to a contact last seen in its Muse list. A display name alone cannot identify another local account. On Windows, click **Cek koneksi** on each card. On Android, tap the card, select **Buka di Muse**, then return to the group. Open **Kelola** to review invitations or permissions. A blank map can mean the list has not been read yet.
+### How to use it
 
-**First run** — Open **Workspace**, select **Serentak** and ask for two headline ideas. Read the answers in **Percakapan**. Use **Muse Network** for an individual contact. The two tabs keep separate drafts. To send a copied draft, choose **Conversation → Ask Muse about this** in Muse. Moving dots illustrate connections, not live transfers.
+1. Open **Grup → Buat grup**, pick the members, and choose a leader.
+2. Open the group. On Windows, **Atur tim** shows which members are connected to the leader. Tap **Hubungkan**, approval on the member and confirmation on the leader are pressed for you. If the contact is not matched automatically, pick its name. On Android, tap **Hubungkan** in the group chat.
+3. Type and send. The message box names the recipients.
 
-### Choose a workflow
+Good to know:
 
-Choose **Grup → Buat grup** or edit an existing group. Pick a leader and assign optional roles. For example, one account can edit while two others research and write. On Android, tap **Jadikan ketua** to move a member to the first position. Select **Ganti mode** in the room to change how the team works.
-
-| What you need | Mode in the app | How it works |
-| --- | --- | --- |
-| Compare ideas | **Serentak** | Everyone answers independently. |
-| Improve a draft | **Estafet** | Each member builds on the previous answer. |
-| Get a second opinion | **Tinjau** | Everyone answers, then the first member reviews the results. |
-| Divide a project | **Team Leader** | The leader plans, members work in parallel, then the leader combines their work if every task succeeds. A failed plan stops delegation. |
-| Work with a contact | **Muse Network** | Select a contact card, write your task, then choose **Salin draf → Buka di Muse**. Paste and review the draft in Muse. Adding members does not connect accounts or grant permissions. |
-| Use feedback from a contact | **Hybrid** | Paste up to 12,000 characters for the entire group. The leader summarizes the answers. |
+- Muse has no Muse-to-Muse input box. The app hands your message to the leader Muse, which relays it. Each send uses the leader account's quota, and each reply uses the contact owner's quota.
+- Recipients come from the leader's Muse Network contacts, not from the local member list. A contact name can differ from the account name in the app.
+- A **Diteruskan Muse…** bubble means the message was handed to the leader and is not in the transcript yet.
+- The chat column shows each participant's avatar, images and files. Tap an attachment to download it, or attach up to 4 files (15 MB total) when sending.
+- Each member's Muse approval cards and suggested replies appear in the chat column too. A button is pressed only when you tap it, unless you turn on automatic approval in Settings (off by default).
+- If Muse asks to approve sharing, review it on its card in the chat column, or with **Buka di Muse** (Windows) or **Buka Muse** (Android). The app approves it for you only if you turn on automatic approval in Settings.
+- On Windows, the Network chat is only available directly on the laptop.
 
 > [!IMPORTANT]
-> On Windows, Hybrid excerpts become part of group history and may reach external AI services. Only share material the whole team may read.
-
-Open **Percakapan** for the transcript and **Hasil akhir** for a completed summary. Each send uses quota. A successful three-member Team Leader round uses four sends. On Android, export before leaving the room. Android backups retain group names and members. Choose roles and modes again after restoring to a new device.
+> Group messages are read by other people's Muse. Send only what they may know.
 
 ## Windows installation
 
@@ -200,10 +202,10 @@ To build a test APK from the repository root on Windows, prepare JDK 17 or 21, A
 1. Install `android/build/outputs/apk/beta/MuseWorkspace-beta.apk` on a test phone.
 2. Choose **Add**, give it a local name, then sign in on the Muse page. Choose the conversation you want.
 3. Tap an account row to open the original Muse page. The **Chat** tab opens the most recent account. If there are multiple accounts, tap the name above the chat to switch without copying the message. To carry context over, use **⋮ → Continue in another account**.
-4. Tap the row of boxes next to the name to see quota details. Choose **⋮ → Refresh quota** for one account, or press the refresh button above the list for all accounts. Search and filters appear if there are multiple accounts. Adding a second account requires separate-profile support in WebView.
+4. Tap the percentage on the account card to see quota details. Choose **⋮ → Refresh quota** for one account, or press the refresh button above the list for all accounts. Search and filters appear if there are multiple accounts. Adding a second account requires separate-profile support in WebView.
 5. Use **Obrolan baru** (New chat) in the **⋮** menu to start a conversation. For text mode, tap **Chat teks** (Text chat) above the Muse page. To return, choose **⋮ → Lihat halaman Muse** (View Muse page). Text mode reads up to the last 80 loaded messages.
 
-**Reading remaining quota.** Ten boxes represent 100% of the plan quota. **0%** means the quota is exhausted, **—** means data is not yet available, and **∞** means unlimited. Muse provides a usage percentage. The exact token count is not shown. If a refresh fails, **Last quota** marks the old data and **Best account** skips that account. Tap **Show all** to clear filters and search.
+**Reading remaining quota.** A full ring around the avatar means 100% of the plan quota is left. **0%** means the quota is exhausted, **—** means data is not yet available, and **∞** means unlimited. Muse provides a usage percentage. The exact token count is not shown. If a refresh fails, **Last quota** marks the old data and **Best account** skips that account. Tap **Show all** to clear filters and search.
 
 **Removing an account from the phone.** Choose **⋮ → Delete account**, check the affected groups, then choose **Remove from phone**. This deletes that account's local profile, login session, and drafts. Groups left with fewer than two members are also deleted. The account and conversations in the Muse service remain.
 
@@ -239,7 +241,7 @@ To copy text, choose **⋮ → Export** in a chat or **Export** in a group room.
 
 ### Android groups, tasks, and notifications
 
-- **[Smart Group](#smart-group)** uses two or three connected Muse accounts. Refresh quota in the Accounts tab before choosing members. Each automatic submission opens a new side chat. Stay in the group room while a round is running. Member cards show each account’s status and latest answer. When the round ends, tap **Buka Muse** (Open Muse) on a card to view that member’s page, or choose **Percakapan** (Conversation) for the combined history. Local results only appear while that room is open. Stopping a round does not withdraw messages already sent.
+- **[Smart Group](#smart-group)** opens a Muse Network chat room. Refresh quota in the Accounts tab, create a group with 2–50 accounts, and make the connected account the leader. Replies refresh while the group room is open.
 - **Tasks** reads the schedules in Muse for each account. Use **Refresh** to read them again or **Open Muse** to manage tasks on the account page.
 - In **Settings**, enable **Notifications** and allow them through Android. Notifications do not contain message content. Notifications depend on an active chat session or group round. The app does not run a monitoring service after the process is closed.
 

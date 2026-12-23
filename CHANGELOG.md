@@ -2,6 +2,41 @@
 
 Semua perubahan penting Muse Workspace dicatat di sini. Susunannya mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/), dan nomor versinya mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## Belum dirilis
+
+## [0.7.0] - 2026-12-23
+
+- Smart Group menjadi ruang chat antar-Muse lewat Muse Network. Ketik sekali, pilih kontak, lalu baca balasan sebagai gelembung chat bernama dan berjam.
+- Windows: menu **Akun** kini membuka papan berisi satu panel per akun. Perpindahan menu, pesan terkirim, dan panel bergerak halus.
+- Android: perpindahan tab, daftar akun, batang kuota, tekan tombol, dan pesan baru bergerak halus.
+- **Jendela kecil** untuk satu akun: di Windows selalu di atas dan bisa dipakai mengetik; di Android hanya untuk melihat.
+- Windows: di layar lebar, chat tim tampil di samping papan akun.
+- Windows: panel akun menampilkan balasan terakhir, status menulis, dan tombol persetujuan Muse.
+- Windows: panel anggota grup bisa disaring, dibesarkan (**Perbesar**), atau dibuka sebagai jendela kecil (**Mini**); delapan anggota ke atas tampil lima kolom.
+- Android: layar Akun menampilkan deretan wajah, kartu permintaan izin dengan tombolnya, dan status menulis.
+- Android: **Tampilan Muse** grup punya daftar **Semua** berisi status dan balasan terakhir tiap anggota; pengaturan baru **Jendela kecil saat keluar dari chat**.
+- Tombol **Hentikan** untuk balasan Muse yang sedang ditulis, dan **Tugas** dikelompokkan per hari.
+- Label jalur per akun menyala bila lewat VPN; panel grup di samping papan bisa dilebarkan; pengaturan **Animasi** untuk menyalakan gerak walau efek animasi Windows mati.
+- Tampilan baru di Windows dan Android: setiap Muse punya kamar berwarna, cincin di wajahnya menunjukkan sisa kuota, dan balasan terakhir tampil sebagai balon ucapan. Menu, chat, grup, tugas, dan pengaturan ikut disusun ulang.
+- Animasi baru: penanda menu meluncur, wajah berpindah dari kamar ke chat, dan Muse yang menunggu Anda mengetuk pelan. Animasi kini nyala sejak awal; **Ikuti Windows** dan **Mati** tetap ada di Pengaturan.
+- Pengaturan punya pilihan warna tema **Nila** (gelap) dan **Meja** (terang) di Windows dan Android.
+- Grup kini bisa berisi 2–50 anggota di Windows dan Android (sebelumnya 6 dan 3); 10 yang pertama tampil, sisanya disembunyikan. Sekali kirim lewat Muse Network bisa ke 49 penerima.
+- Windows: panel **Atur tim** menunjukkan anggota yang sudah terhubung dengan ketua dan siapa penerima pesan. Sekali tekan **Hubungkan** membuat undangan, menyetujui di anggota, dan mengonfirmasi di ketua tanpa membuka jendela Muse.
+- Android: tombol **Hubungkan** di chat grup menyambungkan anggota ke ketua dengan sekali tekan.
+- Android: chat grup yang dibuka ulang langsung tampil, pesan terkirim muncul seketika, dan **Buka Muse** bisa memilih anggota.
+- Pengaturan baru **Setujui semua persetujuan Muse secara otomatis** (Windows dan Android). Bawaannya mati dan meminta konfirmasi saat dinyalakan.
+- Chat grup menampilkan avatar Muse tiap peserta. Daftar akun memakai avatar yang sama.
+- Gambar dan berkas tampil di kolom chat grup, bisa diunduh, dan bisa dilampirkan saat mengirim (maksimal 4 berkas, total 15 MB).
+- Kartu persetujuan dan saran balasan Muse tiap anggota tampil di kolom grup. Tombolnya hanya ditekan bila Anda mengetuknya.
+- Windows: tombol **Tampilan Muse** di grup membuka panel halaman Muse tiap anggota; **Chat Network** kembali ke obrolan.
+- Grup yang dibuka ulang langsung menampilkan percakapan, dan pesan terkirim tampil seketika. Kontak tanpa foto tidak lagi membuat pembacaan chat macet.
+- Pesan dititipkan ke Muse milik ketua grup, yang meneruskannya ke kontak. Permintaan persetujuan tetap ditinjau sendiri di Muse.
+
+## Android 0.1.0-beta10 - 2026-12-23
+
+- Berisi perubahan Android dari daftar 0.7.0 di atas: tampilan baru, animasi, tema, jendela kecil, grup 2–50 anggota, **Hubungkan**, dan persetujuan.
+- Memperbaiki aplikasi yang berhenti sendiri saat chat dibuka kembali.
+
 ## [0.6.0] - 2026-12-21
 
 - Daftar akun menampilkan jumlah balasan yang belum dibaca dan menyediakan filter **Belum dibaca**. Balasan baru yang terdeteksi pada sesi terbuka ditandai meskipun notifikasi dimatikan.
@@ -121,6 +156,7 @@ Rilis pertama untuk Windows 10 dan 11.
 - Skills, prompt cepat, tugas terjadwal, ekspor obrolan, notifikasi Windows, dan backup terenkripsi.
 - VPN khusus jendela Muse lewat WireGuard atau proxy.
 
+[0.7.0]: https://github.com/ncholis/muse-workspace/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/ncholis/muse-workspace/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/ncholis/muse-workspace/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/ncholis/muse-workspace/compare/v0.3.0...v0.4.0

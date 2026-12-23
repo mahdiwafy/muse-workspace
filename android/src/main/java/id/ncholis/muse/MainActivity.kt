@@ -34,9 +34,13 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.core.*
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -45,6 +49,8 @@ import java.util.UUID
 
 class MainActivity : ComponentActivity() {
     internal val peers = mutableStateMapOf<String, PeerState>()
+    /** Transkrip tiap grup disimpan, agar membukanya lagi langsung tampil. */
+    internal val peerLogs = HashMap<String, SnapshotStateMap<String, List<PeerMessage>>>()
     internal var groupVisit by mutableStateOf<PeerVisit?>(null)
     internal var peerMenu by mutableStateOf<PeerMenu?>(null)
     val drafts by viewModels<Drafts>()
@@ -66,6 +72,18 @@ class MainActivity : ComponentActivity() {
         resumed = true
     }
 
+    override fun onPictureInPictureModeChanged(small: Boolean, config: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(small, config)
+        pip = small
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (chatOpen && getSharedPreferences("workspace", MODE_PRIVATE).getBoolean("auto-pip", false)) {
+            enterPictureInPictureMode(smallWindow)
+        }
+    }
+
     override fun onPause() {
         resumed = false
         super.onPause()
@@ -75,31 +93,22 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) readTarget(intent)
         else openTarget = savedInstanceState.getString("open-target")
-        enableEdgeToEdge()
+        // Cangkang selalu gelap, jadi ikon sistem selalu terang.
+        val bars = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(bars, bars)
         val prefs = getSharedPreferences("workspace", MODE_PRIVATE)
         prefs.cleanRemovedProfiles()
         MuseVpn.init(applicationContext, prefs)
+        palette = prefs.getString("palette", "").orEmpty()
+        darkMode = prefs.getBoolean("dark", true)
         setContent {
-            var dark by remember { mutableStateOf(prefs.getBoolean("dark", true)) }
-            val colors = if (dark) darkColorScheme(
-                secondaryContainer = Color(0xFF243D35), onSecondaryContainer = Color(0xFFBDF4E2),
-                secondary = Color(0xFF83DDC1),
-                primary = Color(0xFF83DDC1), onPrimary = Color(0xFF00382E),
-                primaryContainer = Color(0xFF243D35), onPrimaryContainer = Color(0xFFBDF4E2),
-                background = Color(0xFF161817), surface = Color(0xFF202321),
-                surfaceContainerHigh = Color(0xFF22302C), outlineVariant = Color(0xFF35403C)
-            ) else lightColorScheme(
-                secondaryContainer = Color(0xFFDDF2E9), onSecondaryContainer = Color(0xFF005341),
-                secondary = Color(0xFF00634F),
-                primary = Color(0xFF00634F), primaryContainer = Color(0xFFDDF2E9),
-                onPrimaryContainer = Color(0xFF005341), background = Color(0xFFF4F6F3),
-                surface = Color.White, surfaceContainerHigh = Color.White, outlineVariant = Color(0xFFDEE5E0)
-            )
-            MaterialTheme(colorScheme = colors) {
-                Surface(Modifier.fillMaxSize(), color = colors.background) {
-                    Column(Modifier.safeDrawingPadding().imePadding()) { Workspace(prefs, dark, resumed, openTarget, { openTarget = null }) {
-                        dark = !dark
-                        prefs.edit().putBoolean("dark", dark).apply()
+            val night = when (palette) { "nila" -> true; "meja" -> false; else -> darkMode }
+            val colors = themeColors(night)
+            MaterialTheme(colors, corners, lettering) {
+                Surface(Modifier.fillMaxSize(), color = shell(night), contentColor = colors.onBackground) {
+                    Column(Modifier.safeDrawingPadding().imePadding()) { Workspace(prefs, night, resumed, openTarget, { openTarget = null }) {
+                        // Tombol terang/gelap kembali ke warna bawaan.
+                        chooseTheme(prefs, "", !night)
                     } }
                 }
             }
@@ -112,13 +121,20 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Aplikasi sedang tampil sebagai jendela kecil. */
+internal var pip by mutableStateOf(false)
+/** Chat satu akun sedang terbuka, jadi boleh mengecil saat ditinggal. */
+internal var chatOpen = false
+
+private val smallWindow get() = android.app.PictureInPictureParams.Builder()
+    .setAspectRatio(android.util.Rational(3, 4)).build()
+
 private class AccountChat(context: android.content.Context, prefs: SharedPreferences, id: String) {
     var quota by mutableStateOf(prefs.getString("quota-$id", "Memeriksa kuota…").orEmpty())
     val session = Session(context, id) {
         quota = it
         prefs.recordQuota(id, it)
     }
-    val page = movableContentOf<Boolean> { visible -> SessionPage(session, visible = visible) }
 }
 
 @Composable
@@ -195,6 +211,16 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, resum
         }
     }
     if (!blocked) chats.forEach { (id, chat) -> key(id) {
+        // WebView dibuang hanya saat akunnya keluar dari daftar chat.
+        DisposableEffect(chat) {
+            onDispose {
+                chat.session.page.run {
+                    stopLoading()
+                    (parent as? android.view.ViewGroup)?.removeView(this)
+                    destroy()
+                }
+            }
+        }
         LaunchedEffect(chat) {
             chat.session.observe(onPeers = { snapshot ->
                 val old = peers[id] ?: PeerState()
@@ -208,12 +234,20 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, resum
                 }
             }
         }
-        if (id != current) Box(Modifier.size(1.dp)) { chat.page(false) }
+        if (id != current) Box(Modifier.size(1.dp)) { HostedPage(chat.session, false) }
     } }
+    SideEffect { chatOpen = current != null && !blocked }
     if (current != null && !blocked) {
         val chat = chats[current]
         if (chat == null) LaunchedEffect(current) { open(current) }
-        else key(current) {
+        else if (pip) {
+            // Jendela kecil hanya berisi halaman Muse akun yang sedang dibuka.
+            // Halaman digambar dua kali ukuran jendela lalu dikecilkan, supaya balasan ikut terlihat.
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                HostedPage(chat.session, true, Modifier.requiredSize(maxWidth * 2, maxHeight * 2)
+                    .graphicsLayer { scaleX = .5f; scaleY = .5f })
+            }
+        } else key(current) {
             LaunchedEffect(visit, chat.session.loading) {
                 val request = visit ?: return@LaunchedEffect
                 if (request.account != current || chat.session.loading) return@LaunchedEffect
@@ -227,14 +261,36 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, resum
                     prefs.edit().remove("unread-$current").apply()
                 }
             }
-            Room(current, prefs, chat, ::open) { active = null }
+            Column(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.background)) {
+                Room(current, prefs, chat, ::open) { active = null }
+            }
         }
         return
     }
     val column = this
+    // Keadaan akun yang halamannya sedang hidup, dibaca selama layar Akun tampil.
+    val live = remember { mutableStateMapOf<String, org.json.JSONObject>() }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(chats, tab, resumed) {
+        while (tab == 0 && resumed) {
+            chats.forEach { (id, chat) ->
+                val seen = chat.session.glance()
+                if (seen == null) live.remove(id) else live[id] = seen
+            }
+            live.keys.toList().filterNot { it in chats }.forEach { live.remove(it) }
+            kotlinx.coroutines.delay(4000)
+        }
+    }
+    fun press(id: String, title: String, label: String) {
+        val chat = chats[id] ?: return
+        scope.launch {
+            if (chat.session.pressHere(org.json.JSONObject().put("title", title).put("label", label))) live.remove(id)
+            else android.widget.Toast.makeText(context, "Tombol belum bisa ditekan. Buka Muse untuk memeriksa.", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
     holder.SaveableStateProvider("dashboard") {
         column.Dashboard(ids, prefs, multi, dark, toggle, tab, { tab = it },
-            groupId, { groupId = it }, { revision++ }, { adding = true }, ::open)
+            groupId, { groupId = it }, { revision++ }, { adding = true }, ::open, live, ::press)
     }
     if (adding) {
         var name by rememberSaveable { mutableStateOf("") }
@@ -320,12 +376,18 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Account
     BackHandler { if (!busy) close() }
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    Surface {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+    Surface(color = colors.background) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = close, enabled = !busy) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali ke akun") }
+            // Wajah akun membesar ke tempatnya saat chat dibuka.
+            val arrive = remember { Animatable(.55f) }
+            LaunchedEffect(Unit) { arrive.animateTo(1f, spring(.55f, Spring.StiffnessMediumLow)) }
+            Box(Modifier.graphicsLayer { scaleX = arrive.value; scaleY = arrive.value }.then(if (session.working) Modifier.bob() else Modifier)) {
+                AccountAvatar(remember(quota) { prefs.account(id) }, size = 46.dp)
+            }
             Column(Modifier.weight(1f).clickable(enabled = accounts.size > 1 && !busy) { choosing = true }
-                .padding(horizontal = 6.dp)) {
+                .padding(horizontal = 10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(prefs.getString(id, "").orEmpty(), Modifier.weight(1f, fill = false), style = type.titleMedium,
                         fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -341,6 +403,11 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Account
                     else -> session.status
                 }, style = type.bodySmall, color = colors.onSurfaceVariant)
             }
+            if (session.working) TextButton({
+                scope.launch {
+                    if (session.pressHere(org.json.JSONObject().put("stop", true))) session.working = false
+                }
+            }) { Text("Hentikan") }
             if (session.original && (session.ready || session.messages.isNotEmpty())) {
                 TextButton({ session.original = false }, enabled = !busy) { Text("Chat teks") }
             } else if (!session.original) {
@@ -351,6 +418,10 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Account
             Box {
                 IconButton({ menu = true }, enabled = !busy) { Icon(Icons.Default.MoreVert, "Menu obrolan") }
                 DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem({ Text("Jendela kecil") }, {
+                        menu = false
+                        context.enterPictureInPictureMode(smallWindow)
+                    })
                     if (!session.original) DropdownMenuItem({ Text("Lihat halaman Muse") }, {
                         menu = false
                         session.original = true
@@ -402,7 +473,7 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Account
         IconButton({ session.error = "" }) { Icon(Icons.Default.Close, "Tutup pemberitahuan") }
     }
     Box(Modifier.weight(1f).fillMaxWidth()) {
-        chat.page(session.original)
+        HostedPage(session, session.original)
         if (session.loading && session.error.isEmpty()) {
             Box(Modifier.fillMaxSize().background(colors.background), contentAlignment = Alignment.Center) {
                 Text("Membuka Muse…", color = colors.onSurfaceVariant)
@@ -416,26 +487,30 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Account
                         (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= rows.lastIndex - 1))
                     state.scrollToItem(rows.lastIndex)
             }
-            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxSize().background(colors.background)) {
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), state, contentPadding = PaddingValues(18.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    if (rows.isEmpty() && session.ready) item { Text("Mulai percakapan dengan Muse.") }
+                    if (rows.isEmpty() && session.ready) item {
+                        Column(Modifier.rise(1).fillMaxWidth().padding(top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            AccountAvatar(prefs.account(id), size = 104.dp)
+                            Text("Mau mulai apa dengan ${prefs.getString(id, "Muse")}?", style = type.titleMedium)
+                        }
+                    }
                     items(rows) { message ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement =
+                        Row(Modifier.animateItem().fillMaxWidth(), horizontalArrangement =
                             if (message.user) Arrangement.End else Arrangement.Start) {
                             if (message.user) {
-                                Surface(Modifier.widthIn(max = 294.dp), shape = RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp),
+                                Surface(Modifier.widthIn(max = 294.dp), shape = RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp),
                                     color = colors.primaryContainer) {
                                     SelectionContainer { Text(message.text, Modifier.padding(14.dp, 10.dp)) }
                                 }
                             } else {
-                                Column {
-                                    Text("Muse", style = type.labelLarge, color = colors.primary)
-                                    SelectionContainer { Text(message.text, Modifier.padding(top = 5.dp)) }
-                                }
+                                SelectionContainer { Text(message.text) }
                             }
                         }
                     }
+                    if (session.working) item { Dots() }
                 }
                 val canInsert = !busy && thread.isNotBlank()
                 drafts.pending?.takeIf { it.first == id }?.let { (_, text) ->
@@ -450,7 +525,7 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Account
                 }
                 key(thread) { Shortcuts(entries, draft, canInsert, updateDraft) }
                 Surface(Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    shape = RoundedCornerShape(24.dp), color = colors.background,
+                    shape = RoundedCornerShape(26.dp), color = colors.surface,
                     border = BorderStroke(1.dp, colors.outlineVariant)) {
                     Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton({ scope.launch { session.attach(draft) } }, enabled = session.ready && !busy) {
