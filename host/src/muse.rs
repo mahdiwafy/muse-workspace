@@ -30,7 +30,10 @@ use tokio::{
 };
 
 const HOME: &str = "https://muse.ai/";
-const MAX_OPEN: usize = 2;
+/// Dua akun utama hidup permanen; slot ketiga untuk akun sesekali/grup.
+const MAX_OPEN: usize = 3;
+/// Akun yang terakhir dipakai sebanyak ini tidak pernah ditutup reap.
+const KEEP_WARM: usize = 2;
 /// Sisakan satu jendela untuk memperbarui kuota akun lain selama menyiarkan.
 const MAX_VIEWS: usize = 2;
 /// Setelah halaman dibuka, riwayat chat masih kosong selama beberapa detik.
@@ -78,6 +81,8 @@ struct ShellState {
     folded: bool,
     /// Geometri + keadaan terakhir yang sudah diterapkan, agar resize beruntun tidak mengulang kerja.
     layout_key: String,
+    /// Geometri area akun terakhir (x, lebar, tinggi); sama berarti switch cukup toggle visibilitas.
+    geom: (i64, i64, i64),
 }
 
 type Shell = Arc<Mutex<ShellState>>;
@@ -102,20 +107,42 @@ fn apply_layout(app: &AppHandle, shell: &Shell) {
         }
         shell.layout_key = key;
     }
-    if let Some(panel) = app.get_webview("panel") {
-        let _ = panel.set_position(LogicalPosition::new(0.0, 0.0));
-        let _ = panel.set_size(LogicalSize::new(w, h));
-    }
     let x = if state.folded { RAIL_X } else { PANEL_X }.min(w - 200.0);
+    let geom = (x as i64, (w - x) as i64, h as i64);
+    let resized = {
+        let mut shell = shell.lock().unwrap();
+        let changed = shell.geom != geom;
+        shell.geom = geom;
+        changed
+    };
+    if resized {
+        if let Some(panel) = app.get_webview("panel") {
+            let _ = panel.set_position(LogicalPosition::new(0.0, 0.0));
+            let _ = panel.set_size(LogicalSize::new(w, h));
+        }
+    }
+    // Tampilkan akun tujuan dulu, baru sembunyikan yang lain: tanpa frame kosong.
+    // Akun tersembunyi tetap disiapkan pada geometri yang sama agar switch
+    // berikutnya murni toggle visibilitas, tanpa resize/repaint ulang.
+    let mut others = Vec::new();
     for (name, view) in app.webviews() {
         let Some(id) = name.strip_prefix("acc-") else { continue };
         if state.account.as_deref() == Some(id) && !state.covered {
-            let _ = view.set_position(LogicalPosition::new(x, 0.0));
-            let _ = view.set_size(LogicalSize::new(w - x, h));
+            if resized {
+                let _ = view.set_position(LogicalPosition::new(x, 0.0));
+                let _ = view.set_size(LogicalSize::new(w - x, h));
+            }
             let _ = view.show();
         } else {
-            let _ = view.hide();
+            others.push(view);
         }
+    }
+    for view in others {
+        if resized {
+            let _ = view.set_position(LogicalPosition::new(x, 0.0));
+            let _ = view.set_size(LogicalSize::new(w - x, h));
+        }
+        let _ = view.hide();
     }
 }
 
@@ -196,18 +223,19 @@ impl Drop for Mark {
 }
 
 /// Satu jendela WebView2 per akun, masing-masing dengan folder sesi sendiri.
+#[derive(Clone)]
 pub struct MuseEngine {
     app: AppHandle,
     profiles: PathBuf,
     slots: Slots,
     views: Arc<Semaphore>,
-    opening: tokio::sync::Mutex<()>,
+    opening: Arc<tokio::sync::Mutex<()>>,
     tunnel: Arc<Tunnel>,
-    network: Mutex<Routing>,
+    network: Arc<Mutex<Routing>>,
     shell: Shell,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Routing {
     /// VPN global menyala.
     on: bool,
@@ -243,9 +271,9 @@ impl MuseEngine {
             profiles,
             slots: Slots::default(),
             views: Arc::new(Semaphore::new(MAX_VIEWS)),
-            opening: tokio::sync::Mutex::default(),
+            opening: Arc::default(),
             tunnel,
-            network: Mutex::default(),
+            network: Arc::default(),
             shell: Shell::default(),
         }
     }
@@ -287,8 +315,15 @@ impl MuseEngine {
             shell.covered = false;
         }
         apply_layout(&self.app, &self.shell);
-        win.unminimize().ok();
-        win.show().and_then(|()| win.set_focus()).map_err(|_| EngineError::Timeout)?;
+        // Switch antar akun hangat: jendela sudah tampil, cukup toggle visibilitas
+        // + fokus ke webview tujuan (agar ketik/copy-paste langsung jalan).
+        if !win.is_visible().unwrap_or(false) {
+            win.unminimize().ok();
+            win.show().map_err(|_| EngineError::Timeout)?;
+        }
+        if !win.is_focused().unwrap_or(false) {
+            let _ = win.set_focus();
+        }
         if let Some(view) = self.app.get_webview(&label(id)) {
             let _ = view.set_focus();
         }
@@ -331,6 +366,55 @@ impl MuseEngine {
         apply_layout(&self.app, &self.shell);
         win.unminimize().ok();
         let _ = win.show().and_then(|()| win.set_focus());
+    }
+
+    /// Catat durasi switch ke `switch.log` di folder data (tanpa ID akun/sesi).
+    fn log_switch(&self, kind: &str, warm: bool, started: std::time::Instant) {
+        let ms = started.elapsed().as_secs_f64() * 1000.0;
+        eprintln!("switch {kind} warm={warm} {ms:.1}ms");
+        if let Some(dir) = self.profiles.parent() {
+            use std::io::Write;
+            if let Ok(mut f) =
+                fs::OpenOptions::new().create(true).append(true).open(dir.join("switch.log"))
+            {
+                let _ = writeln!(f, "{} {kind} warm={warm} {ms:.1}", now_ms());
+            }
+        }
+    }
+
+    /// Ukur toggle A->B dan B->A hanya bila MW_BENCH_SWITCH disetel saat start.
+    /// Berjalan selagi jendela utama tersembunyi: hanya visibilitas webview anak
+    /// yang ditoggle, jendela tidak ditampilkan dan fokus tidak direbut.
+    async fn bench_switch(&self, pair: &[String]) {
+        if pair.len() < 2 || std::env::var_os("MW_BENCH_SWITCH").is_none() {
+            return;
+        }
+        // Tunggu kedua SPA benar-benar siap agar yang diukur toggle halaman hidup.
+        for id in pair {
+            if let Ok(lease) = self.lease(id).await {
+                let _ = time::timeout(Duration::from_secs(30), ready(&lease)).await;
+            }
+        }
+        time::sleep(Duration::from_secs(1)).await;
+        for round in 0..3 {
+            for id in pair {
+                let started = std::time::Instant::now();
+                {
+                    let mut shell = self.shell.lock().unwrap();
+                    shell.account = Some(id.clone());
+                    shell.covered = false;
+                }
+                apply_layout(&self.app, &self.shell);
+                self.log_switch(&format!("bench{round}"), true, started);
+                time::sleep(Duration::from_millis(400)).await;
+            }
+        }
+        // Kembalikan ke keadaan netral: panel penuh, akun tetap hidup di latar.
+        {
+            let mut shell = self.shell.lock().unwrap();
+            shell.account = None;
+        }
+        apply_layout(&self.app, &self.shell);
     }
 
     async fn lease(&self, id: &str) -> Result<Lease, EngineError> {
@@ -390,8 +474,15 @@ impl MuseEngine {
 
     async fn go_home(&self, lease: &Lease, start_first: bool) -> Result<(), EngineError> {
         switch_chat(&lease.win, if start_first { "open" } else { "main" }).await?;
-        // Beri waktu isi obrolan lama diganti, agar pembacaan berikutnya tidak memakainya.
-        time::sleep(Duration::from_secs(1)).await;
+        // Tunggu kondisi, bukan tidur tetap: obrolan utama terbukti terbuka
+        // (atau obrolan pertama terbukti sampingan untuk `open`).
+        for _ in 0..20 {
+            let current = current_chat_tries(&lease.win, 1).await;
+            if current.known && current.is_main != start_first {
+                break;
+            }
+            time::sleep(Duration::from_millis(100)).await;
+        }
         lease
             .window
             .with(|s| {
@@ -481,15 +572,20 @@ impl MuseEngine {
         Ok(Some(Lease { window, win, settles_at_ms }))
     }
 
-    /// Akun menganggur terlama; jendela yang sedang terlihat dipilih terakhir.
+    /// Akun menganggur terlama; yang terlihat dan dua akun hangat dipilih terakhir.
     fn idle_to_close(&self) -> Option<String> {
         let slots = self.slots.lock();
         let shown = self.shell.lock().unwrap().account.clone();
-        let visible = |id: &str| shown.as_deref() == Some(id);
+        let mut ranked: Vec<&String> = slots.keys().collect();
+        ranked.sort_by_key(|id| std::cmp::Reverse(slots[*id].last_used_ms));
+        let warm: std::collections::HashSet<&String> =
+            ranked.iter().take(KEEP_WARM).copied().collect();
         slots
             .iter()
             .filter(|(_, s)| s.busy == 0)
-            .min_by_key(|(id, s)| (visible(id), s.last_used_ms))
+            .min_by_key(|(id, s)| {
+                (shown.as_deref() == Some(id.as_str()), warm.contains(id), s.last_used_ms)
+            })
             .map(|(id, _)| id.clone())
     }
 
@@ -640,7 +736,7 @@ async fn ready(lease: &Lease) -> Result<Value, EngineError> {
         win.navigate(HOME.parse().expect("URL tetap")).map_err(|_| EngineError::PageChanged)?;
         time::sleep(Duration::from_secs(2)).await;
     }
-    for _ in 0..40 {
+    for _ in 0..160 {
         if on_muse(win) {
             if let Ok(chat) = eval(win, &read_chat(80)).await {
                 let empty = chat["messages"].as_array().is_none_or(Vec::is_empty);
@@ -660,7 +756,7 @@ async fn ready(lease: &Lease) -> Result<Value, EngineError> {
                 }
             }
         }
-        time::sleep(Duration::from_millis(500)).await;
+        time::sleep(Duration::from_millis(120)).await;
     }
     if !on_muse(win) {
         return Err(away(win));
@@ -760,7 +856,11 @@ struct CurrentChat {
 /// Obrolan yang sedang terbuka. Panel dibuka bila perlu; belum diketahui berarti `known` salah
 /// dan `is_main` benar, sehingga pemanggil menolak mengirim (fail-closed).
 async fn current_chat(win: &Webview) -> CurrentChat {
-    for _ in 0..16 {
+    current_chat_tries(win, 16).await
+}
+
+async fn current_chat_tries(win: &Webview, tries: usize) -> CurrentChat {
+    for _ in 0..tries {
         if on_muse(win) {
             if let Ok(v) = eval(win, include_str!("scripts/current_chat.js")).await {
                 if v["known"] == true {
@@ -1426,8 +1526,21 @@ impl Engine for MuseEngine {
     }
 
     async fn warm_up(&self, ids: Vec<String>) {
-        for id in ids.iter().take(1) {
-            let _ = self.lease(id).await;
+        // Akun pertama segera; akun kedua dimuat di latar beberapa detik
+        // kemudian agar switch pertama pun instan, tanpa merebut fokus.
+        if let Some(first) = ids.first() {
+            let _ = self.lease(first).await;
+        }
+        if ids.len() > 1 {
+            let engine = self.clone();
+            let pair: Vec<String> = ids.iter().take(KEEP_WARM).cloned().collect();
+            tokio::spawn(async move {
+                time::sleep(Duration::from_secs(3)).await;
+                for id in &pair[1..] {
+                    let _ = engine.lease(id).await;
+                }
+                engine.bench_switch(&pair).await;
+            });
         }
     }
 
@@ -1698,34 +1811,64 @@ impl Engine for MuseEngine {
     }
 
     async fn show_window(&self, id: &str, group: Option<&str>) -> Result<(), EngineError> {
-        // Tampilkan dulu agar halaman terlihat memuat seperti aplikasi asli;
-        // halaman tersembunyi bisa lambat bereaksi terhadap perpindahan obrolan.
-        let _lease = self.lease(id).await?;
+        let started = std::time::Instant::now();
+        let warm = self.app.get_webview(&label(id)).is_some() && self.slots.lock().contains_key(id);
+        if !warm {
+            // Akun dingin: buka dulu (reload SPA tak terhindarkan), baru tampilkan.
+            let _lease = self.lease(id).await?;
+        } else if let Some(slot) = self.slots.lock().get_mut(id) {
+            slot.last_used_ms = now_ms();
+        }
+        // Toggle visibilitas seketika; jangan tunggu ready()/go_home().
         self.present(id)?;
-        let lease = match group {
-            Some(group) => self.in_group(id, group).await?,
-            None => self.personal(id, true).await?,
-        };
-        ready(&lease).await?;
-        self.present(id)
+        self.log_switch("show", warm, started);
+        // Sesi kedaluwarsa terlihat dari host login; laporkan tanpa menunggu DOM.
+        if let Some(view) = self.app.get_webview(&label(id)) {
+            if !on_muse(&view) && view.url().is_ok_and(|u| u.scheme() == "https" && allowed(&u)) {
+                return Err(EngineError::NeedsLogin);
+            }
+        }
+        // Bereskan obrolan (keluar side chat grup / verifikasi grup) di latar
+        // setelah tampil. Jalur kirim grup tetap fail-closed lewat in_group/ask.
+        let engine = self.clone();
+        let (id, group) = (id.to_string(), group.map(str::to_string));
+        tokio::spawn(async move {
+            let settled = match &group {
+                Some(group) => engine.in_group(&id, group).await.map(|_| ()),
+                None => match engine.personal(&id, true).await {
+                    Ok(lease) => ready(&lease).await.map(|_| ()),
+                    Err(e) => Err(e),
+                },
+            };
+            if let Err(e) = settled {
+                eprintln!("penyelesaian latar setelah switch gagal: {e:?}");
+            }
+        });
+        Ok(())
     }
 
     async fn reap_idle(&self) {
+        // Dua akun terakhir dipakai hidup permanen selama aplikasi jalan;
+        // reap hanya akun ketiga ke atas yang menganggur lama.
         let now = now_ms();
+        let shown = self.shell.lock().unwrap().account.clone();
         let stale: Vec<String> = {
             let slots = self.slots.lock();
-            slots
+            let items: Vec<(String, i64, bool)> = slots
                 .iter()
-                .filter(|(id, s)| {
-                    s.busy == 0
-                        && s.viewers == 0
-                        && !s.asking
-                        && now - s.last_used_ms > 90_000
-                        && now - s.opened_ms > 90_000
-                        && self.shell.lock().unwrap().account.as_deref() != Some(id.as_str())
+                .map(|(id, s)| {
+                    (
+                        id.clone(),
+                        s.last_used_ms,
+                        s.busy == 0
+                            && s.viewers == 0
+                            && !s.asking
+                            && now - s.last_used_ms > 90_000
+                            && now - s.opened_ms > 90_000,
+                    )
                 })
-                .map(|(id, _)| id.clone())
-                .collect()
+                .collect();
+            reap_candidates(items, shown.as_deref())
         };
         for id in stale {
             let _ = self.close(&id).await;
@@ -1790,6 +1933,22 @@ impl Engine for MuseEngine {
     }
 }
 
+
+/// Akun yang boleh ditutup reap: di luar `KEEP_WARM` terakhir dipakai,
+/// memenuhi syarat menganggur, dan tidak sedang ditampilkan.
+fn reap_candidates(
+    mut items: Vec<(String, i64, bool)>,
+    shown: Option<&str>,
+) -> Vec<String> {
+    items.sort_by_key(|(_, last_used, _)| std::cmp::Reverse(*last_used));
+    items
+        .into_iter()
+        .skip(KEEP_WARM)
+        .filter(|(id, _, eligible)| *eligible && shown != Some(id.as_str()))
+        .map(|(id, _, _)| id)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1806,6 +1965,21 @@ mod tests {
         drop(mark);
         assert!(window.with(release).is_none());
         assert_eq!(slots.lock()[&id].last_used_ms, 0);
+    }
+
+
+    #[test]
+    fn reap_keeps_two_most_recent_accounts() {
+        let item = |id: &str, used: i64| (id.to_string(), used, true);
+        // Dua terakhir dipakai tidak pernah ditutup, walau menganggur lama.
+        assert!(reap_candidates(vec![item("a", 300), item("b", 200)], None).is_empty());
+        // Akun ketiga ke atas yang menganggur ditutup; yang tampil dilindungi.
+        let three = vec![item("a", 300), item("b", 200), item("c", 100)];
+        assert_eq!(reap_candidates(three.clone(), None), vec!["c".to_string()]);
+        assert!(reap_candidates(three, Some("c")).is_empty());
+        // Akun sibuk/dilihat (tidak memenuhi syarat) tidak ditutup.
+        let busy = vec![item("a", 300), item("b", 200), ("c".to_string(), 100, false)];
+        assert!(reap_candidates(busy, None).is_empty());
     }
 
     #[test]

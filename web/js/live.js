@@ -261,9 +261,13 @@ function openLiveNetwork() {
 };
 let directShown = '';
 async function openDirect(id) {
-  $('live-status').textContent = 'Membuka Muse…';
+  // Switch akun hangat harus terasa seketika: jangan pasang spinner dan
+  // jangan tahan UI menunggu API; galat tetap dilaporkan setelahnya.
+  const started = performance.now();
+  $('live-status').textContent = directShown ? '' : 'Membuka Muse…';
   try {
     await api('POST', `/accounts/${id}/show`, {});
+    window.__mwSwitchMs = Math.round(performance.now() - started);
     if (current !== id) return;
     directShown = id;
     $('canvas').width = 0;

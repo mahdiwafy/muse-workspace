@@ -4,6 +4,10 @@ Semua perubahan penting Muse Workspace dicatat di sini. Susunannya mengikuti [Ke
 
 ## Belum dirilis
 
+## [0.7.3] - 2026-12-23
+
+- Pindah akun kini seketika: dua akun terakhir dipakai tetap hidup selama aplikasi jalan (tidak ditutup setelah 90 detik), akun kedua dimuat di latar beberapa detik setelah aplikasi mulai, dan perpindahan cukup menukar visibilitas halaman yang sudah hidup tanpa menunggu halaman siap. Pemberesan obrolan berjalan di latar setelah tampil; routing grup dan VPN per akun tidak berubah.
+
 ## Android 0.1.0-beta11 - 2026-12-23
 
 - Nama kontak di atas chat grup tidak lagi terpotong oleh tombol **Hubungkan** dan **Kontak**.
