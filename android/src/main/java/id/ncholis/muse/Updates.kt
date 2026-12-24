@@ -23,9 +23,9 @@ import org.json.JSONArray
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
-private const val releases = "https://api.github.com/repos/ncholis/muse-workspace/releases?per_page=30"
-private const val releasePage = "https://github.com/ncholis/muse-workspace/releases/tag/"
-private val versionPattern = Regex("(\\d{1,6})\\.(\\d{1,6})\\.(\\d{1,6})(?:-beta(\\d{1,6}))?")
+private const val releases = "https://api.github.com/repos/mahdiwafy/muse-workspace/releases?per_page=30"
+private const val releasePage = "https://github.com/mahdiwafy/muse-workspace/releases/tag/"
+private val versionPattern = Regex("(\\d{1,6})\\.(\\d{1,6})\\.(\\d{1,6})(?:-beta(\\d{1,6}))?(?:-custom)?")
 
 internal data class AndroidVersion(val name: String, val major: Int, val minor: Int, val patch: Int, val beta: Int) :
     Comparable<AndroidVersion> {

@@ -135,7 +135,7 @@ internal object MuseVpn : Tunnel {
                 message = "WireGuard tersambung khusus Muse Workspace."
                 monitor = scope.launch {
                     while (active) {
-                        delay(2000)
+                        delay(5000)
                         val last = runCatching { withContext(Dispatchers.IO) { handshake() } }.getOrDefault(0L)
                         if (!allowed() || last <= 0 || System.currentTimeMillis() - last > 180000) {
                             stop()

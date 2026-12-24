@@ -23,7 +23,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
@@ -183,8 +185,9 @@ private fun MemberList(members: List<Pair<Account, Session>>, open: (String) -> 
     val seen = remember { mutableStateMapOf<String, JSONObject>() }
     LaunchedEffect(members) {
         while (true) {
+            if (!AppForeground.resumed) { delay(5000); continue }
             members.forEach { (account, member) -> member.glance()?.let { seen[account.id] = it } }
-            delay(4000)
+            delay(8000)
         }
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
@@ -322,6 +325,7 @@ private fun ColumnScope.GroupChat(group: Group, leader: Account, members: List<A
         var turn = 0
         val everyone = listOf(leader to session) + others
         while (!showMuse) {
+            if (!AppForeground.resumed) { delay(5000); continue }
             page.withLock {
                 val found = if (names.isEmpty()) session.peerNames() else names
                 if (found == null) problem = "Muse Network belum terbaca. Ketuk Buka Muse untuk memeriksa."
@@ -347,7 +351,7 @@ private fun ColumnScope.GroupChat(group: Group, leader: Account, members: List<A
             pending?.let { (_, since) ->
                 if (logs.values.flatten().any { it.mine && millis(it.time) > since }) pending = null
             }
-            delay(4000)
+            delay(6000)
         }
     }
     val waiting = actions.values.flatten()
@@ -476,7 +480,7 @@ private fun ColumnScope.GroupChat(group: Group, leader: Account, members: List<A
             scope.launch {
                 try {
                     val payload = JSONArray(files.map { it.json })
-                    if (page.withLock { session.sendToPeers(to, text, payload) }) problem = ""
+                    if (page.withLock { session.sendToPeers(group.id, group.name, to, text, payload) }) problem = ""
                     else {
                         // Gagal: teks dan lampiran dikembalikan ke kolom tulis.
                         pending = null
@@ -510,6 +514,13 @@ private fun ChatBubble(mine: Boolean, from: String, text: String, time: String,
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             if (!mine) Text(from, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             if (text.isNotEmpty()) SelectionContainer { Text(text) }
+            if (text.isNotEmpty()) {
+                val clipboard = LocalClipboardManager.current
+                TextButton({ clipboard.setText(AnnotatedString(text)) },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                    Text("Salin", style = MaterialTheme.typography.labelSmall)
+                }
+            }
             files.forEach { file ->
                 val image = remember(file.thumb) { dataImage(file.thumb) }
                 if (image != null) Image(image, file.name,

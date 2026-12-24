@@ -20,6 +20,11 @@ import kotlin.coroutines.resume
 
 data class Message(val user: Boolean, val text: String, val id: String)
 
+/** Aplikasi sedang terlihat (termasuk jendela kecil). Polling berhenti di latar belakang. */
+internal object AppForeground {
+    var resumed by mutableStateOf(false)
+}
+
 /** Avatar Muse per akun; disimpan juga di preferensi agar tampil sebelum halamannya dibuka. */
 internal val avatars = mutableStateMapOf<String, String>()
 
@@ -285,34 +290,154 @@ class Session(private val context: Context, private val profile: String, val sav
             ?.takeIf { it.optBoolean("ok") }
     }
 
-    /** Pesan antar-Muse tidak bisa diketik langsung, jadi dititipkan ke Muse milik akun ini. */
-    internal suspend fun sendToPeers(to: List<String>, text: String, files: JSONArray = JSONArray()): Boolean {
+    /** Obrolan yang sedang terbuka terbukti sampingan (bukan utama). Fail-closed. */
+    private suspend fun isSideChat(): Boolean {
+        repeat(16) {
+            val found = runScript(script("current_chat"))
+            if (found?.optBoolean("known") == true) return !found.optBoolean("isMain", true)
+            delay(400)
+        }
+        return false
+    }
+
+    /** Pesan terbaca langsung dari halaman, tanpa menunggu observe(). */
+    private suspend fun readNow(): List<Message>? {
+        val chat = runScript(script("read_chat").replace("__LIMIT__", "80")) ?: return null
+        if (!chat.optBoolean("ok") && !chat.optBoolean("emptyStart")) return null
+        val rows = chat.optJSONArray("messages") ?: JSONArray()
+        return (0 until rows.length()).mapNotNull {
+            val m = rows.optJSONObject(it) ?: return@mapNotNull null
+            Message(m.optString("role") == "user", m.optString("text"), m.optString("id"))
+        }
+    }
+
+    private fun groupTitle(name: String) =
+        name.lines().firstOrNull()?.trim()?.take(60)?.ifEmpty { "Grup" } ?: "Grup"
+
+    /** Membuka ulang obrolan sampingan lama lewat pencarian panel; mendarat di utama selalu ditolak. */
+    private suspend fun reopenSearch(query: String, exact: Boolean, anchor: Message?, adoptTitle: Boolean): Boolean {
+        if (query.isBlank()) return false
+        fun js(index: Int) = script("reopen_chat")
+            .replace("__QUERY__", JSONObject.quote(query))
+            .replace("__INDEX__", index.toString())
+            .replace("__EXACT__", exact.toString())
+        var index = 0
+        var none = 0
+        repeat(40) {
+            val state = runScript(js(index)) ?: run { delay(500); return@repeat }
+            when (state.optString("state")) {
+                "clicked" -> {
+                    val rows = state.optInt("rows")
+                    delay(1500)
+                    if (isSideChat()) {
+                        val anchored = anchor != null && readNow()?.any {
+                            it.id == anchor.id || it.text.trim() == anchor.text.trim()
+                        } == true
+                        if (anchored || (exact && adoptTitle && (rows == 1 || anchor == null))) return true
+                    }
+                    if (++index > 5) return false
+                }
+                "none", "exhausted" -> if (++none >= 3) return false else delay(700)
+                "login" -> return false
+                else -> delay(500)
+            }
+        }
+        runScript(js(-1))
+        return false
+    }
+
+    /**
+     * Memastikan obrolan sampingan grup terbuka, atau membuat yang baru.
+     * Hasil true = obrolan lama (sudah berjudul), false = baru, null = gagal (jangan kirim).
+     */
+    private suspend fun ensureGroupChat(groupId: String, title: String): Boolean? {
+        val prefs = context.getSharedPreferences("workspace", Context.MODE_PRIVATE)
+        val saved = runCatching {
+            JSONObject(prefs.getString("groupchat-$groupId-$profile", null) ?: return@runCatching null)
+        }.getOrNull()
+        val verified = saved?.optBoolean("verified") == true
+        val anchor = saved?.takeIf { it.optString("anchorText").isNotEmpty() }?.let {
+            Message(true, it.optString("anchorText"), it.optString("anchorId"))
+        }
+        if (anchor != null && isSideChat() && readNow()?.any {
+                it.id == anchor.id || it.text.trim() == anchor.text.trim()
+            } == true) return true
+        val savedTitle = saved?.optString("title")?.takeIf { it.isNotEmpty() && it != title }
+        if (savedTitle != null && reopenSearch(savedTitle, true, anchor, verified)) return true
+        if (reopenSearch(title, true, anchor, verified)) return true
+        if (anchor != null) {
+            val query = anchor.text.lines().firstOrNull()?.trim()?.take(60).orEmpty()
+            if (reopenSearch(query, false, anchor, false)) return true
+        }
+        if (!switchChat(true)) return null
+        repeat(20) {
+            delay(500)
+            if (readNow()?.isEmpty() == true) {
+                delay(2000)
+                return if (isSideChat()) false else null
+            }
+        }
+        return null
+    }
+
+    private fun saveGroupChat(groupId: String, title: String, anchor: Message?) {
+        val prefs = context.getSharedPreferences("workspace", Context.MODE_PRIVATE)
+        val row = JSONObject().put("title", title).put("verified", true)
+        if (anchor != null) row.put("anchorId", anchor.id).put("anchorText", anchor.text.take(500))
+        prefs.edit().putString("groupchat-$groupId-$profile", row.toString()).apply()
+    }
+
+    /**
+     * Pesan antar-Muse tidak bisa diketik langsung, jadi dititipkan ke Muse milik akun ketua
+     * lewat obrolan sampingan persisten berjudul nama grup — tidak pernah obrolan utama.
+     */
+    internal suspend fun sendToPeers(groupId: String, groupName: String, to: List<String>, text: String,
+                                     files: JSONArray = JSONArray()): Boolean {
         if (!loaded || !MuseVpn.allowed()) return false
         if (page.url != "https://muse.ai/") page.loadUrl("https://muse.ai/")
         withTimeoutOrNull(30000) { delay(1000); while (!ready) delay(500) } ?: return false
-        if (!switchChat(false)) return false
+        val title = groupTitle(groupName)
+        val known = ensureGroupChat(groupId, title)
+        if (known == null) {
+            error = "Obrolan sampingan grup belum terbukti terbuka, pesan tidak dikirim agar tidak masuk obrolan utama. Buka Muse untuk memeriksa."
+            return false
+        }
         withTimeoutOrNull(15000) { while (!ready) delay(500) } ?: return false
         val prompt = "Kirim pesan berikut lewat Muse Network ke Muse milik: ${to.joinToString()}. " +
             "Teruskan isinya persis seperti tertulis, lalu kabari saya balasannya.\n\n$text"
-        return if (files.length() == 0) send(prompt) else sendFiles(prompt, files)
-    }
-
-    private suspend fun sendFiles(text: String, files: JSONArray): Boolean {
+        // Pesan pertama diawali baris persis nama grup agar judul otomatisnya nama grup.
+        val body = if (known || prompt.lines().firstOrNull()?.trim() == title) prompt else "$title\n\n$prompt"
+        if (sending || switching) return false
         sending = true
         val start = generation
-        val before = messages.map { it.id }.toSet()
         return try {
-            if (!fill(text) || runScript(script("attach").replace("__FILES__", files.toString()))?.optBoolean("ok") != true)
+            if (!isSideChat()) {
+                error = "Halaman berpindah dari obrolan sampingan grup, pesan tidak dikirim."
                 return false
-            // Muse mengunggah lampiran dulu; tombol kirim yang ditekan terlalu cepat diabaikan.
-            delay(6000)
-            if (!samePage(start) || runScript(script("submit"))?.optBoolean("ok") != true) return false
-            repeat(30) {
-                delay(500)
-                if (!samePage(start)) return false
-                if (messages.any { it.user && it.id.isNotEmpty() && it.id !in before }) return true
             }
-            false
+            val before = readNow()?.map { it.id }?.toSet().orEmpty()
+            if (!fill(body)) return false
+            if (files.length() > 0) {
+                if (runScript(script("attach").replace("__FILES__", files.toString()))?.optBoolean("ok") != true)
+                    return false
+                // Muse mengunggah lampiran dulu; tombol kirim yang ditekan terlalu cepat diabaikan.
+                delay(6000)
+            }
+            if (!samePage(start) || !isSideChat()) {
+                error = "Halaman berpindah dari obrolan sampingan grup, pesan tidak dikirim."
+                return false
+            }
+            if (runScript(script("submit"))?.optBoolean("ok") != true) return false
+            // Tombol kirim sudah ditekan: jangan laporkan gagal agar draf tidak terkirim dua kali.
+            var anchor: Message? = null
+            repeat(24) {
+                if (anchor != null) return@repeat
+                delay(500)
+                anchor = readNow()?.firstOrNull { it.user && it.id.isNotEmpty() && it.id !in before }
+            }
+            if (anchor != null && !isSideChat()) anchor = null
+            saveGroupChat(groupId, title, anchor)
+            true
         } finally {
             sending = false
         }
@@ -327,7 +452,13 @@ class Session(private val context: Context, private val profile: String, val sav
         val peerScript = if (onPeers == null) "" else script("peers").replace("__PEER_ACTION__", "null")
         val read = if (onlyQuota) "" else script("read_chat").replace("__LIMIT__", "80")
         while (true) {
-            delay(if (ready && !sending && !watching && onReply != null && !onlyQuota) 3000L else 1500L)
+            // Di latar belakang tidak ada polling DOM; lanjut lagi saat aplikasi terlihat.
+            if (!AppForeground.resumed) { delay(5000); continue }
+            delay(when {
+                sending || watching || working -> 1500L
+                ready && onReply != null && !onlyQuota -> 5000L
+                else -> 2500L
+            })
             if (!loaded || switching) continue
             if (lastPage != generation) {
                 watching = false
@@ -400,7 +531,7 @@ class Session(private val context: Context, private val profile: String, val sav
                     else -> remaining(quota.optInt("planUsedPercent", -1))
                 })
                 if (onlyQuota) return
-                nextQuota = now + if (login) 60000 else 8000
+                nextQuota = now + if (login) 120000 else 15000
             }
         }
     }

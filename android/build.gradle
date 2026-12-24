@@ -8,17 +8,27 @@ android {
     namespace 'id.ncholis.muse'
     compileSdk 35
     defaultConfig {
-        applicationId 'id.ncholis.muse'
+        applicationId 'id.mahdiwafy.museworkspace'
         minSdk 28
         targetSdk 35
-        versionCode 17
-        versionName '0.1.0-beta11'
+        versionCode 18
+        versionName '0.1.0-beta12-custom'
+    }
+    // Keystore fork disimpan di luar repo; tanpa env, build lokal memakai kunci debug.
+    signingConfigs {
+        if (System.getenv('MW_KEYSTORE')) {
+            fork {
+                storeFile file(System.getenv('MW_KEYSTORE'))
+                storePassword System.getenv('MW_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('MW_KEY_ALIAS') ?: 'muse-workspace'
+                keyPassword System.getenv('MW_KEY_PASSWORD') ?: System.getenv('MW_KEYSTORE_PASSWORD')
+            }
+        }
     }
     buildTypes {
-        // Pertahankan tanda tangan alfa agar pemasangan beta tidak menghapus profil.
         beta {
             initWith release
-            signingConfig signingConfigs.debug
+            signingConfig System.getenv('MW_KEYSTORE') ? signingConfigs.fork : signingConfigs.debug
             matchingFallbacks = ['release']
         }
     }
@@ -33,7 +43,7 @@ android {
 
 tasks.register('copyScripts', Sync) {
     from('../host/src/scripts') {
-        include 'quota.js', 'read_chat.js', 'send.js', 'submit.js', 'main_chat.js', 'tasks.js', 'network_activity.js', 'peers.js', 'peer_chat.js', 'avatar.js', 'actions.js', 'attach.js', 'connect.js', 'approve.js', 'glance.js'
+        include 'quota.js', 'read_chat.js', 'send.js', 'submit.js', 'main_chat.js', 'tasks.js', 'network_activity.js', 'peers.js', 'peer_chat.js', 'avatar.js', 'actions.js', 'attach.js', 'connect.js', 'approve.js', 'glance.js', 'current_chat.js', 'reopen_chat.js'
     }
     from '../produk.json'
     from '../CHANGELOG.md'

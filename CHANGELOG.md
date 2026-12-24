@@ -4,6 +4,12 @@ Semua perubahan penting Muse Workspace dicatat di sini. Susunannya mengikuti [Ke
 
 ## Belum dirilis
 
+## Android 0.1.0-beta12-custom - 2026-12-24
+
+- Fork tidak resmi (custom-ringan): pesan Smart Group kini dikirim lewat obrolan sampingan persisten berjudul nama grup di akun ketua, bukan obrolan utama. Pengiriman ditolak bila tempatnya tidak terbukti obrolan sampingan.
+- Polling lebih longgar dan berhenti saat aplikasi di latar belakang (jendela kecil tetap jalan), agar baterai dan CPU hemat.
+- Paket aplikasi fork terpisah dari upstream dan ditandatangani kunci fork, sehingga bisa terpasang berdampingan; masuk akun perlu diulang. Pemeriksa pembaruan menunjuk rilis fork.
+
 ## [0.7.5] - 2026-12-23
 
 - Perbaiki halaman **Grup** gagal membaca kontak ("Terjadi kesalahan (400)"): permintaan daftar kontak memakai `fresh=1`, yang ditolak parser query bool di backend. Backend kini menerima `fresh=1`/`0` selain `true`/`false` (klien lama tetap jalan) dan tampilan web memakai `fresh=true`.

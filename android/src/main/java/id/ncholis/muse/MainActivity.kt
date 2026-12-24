@@ -41,7 +41,9 @@ import androidx.compose.animation.core.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -70,11 +72,14 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        AppForeground.resumed = true
     }
 
     override fun onPictureInPictureModeChanged(small: Boolean, config: android.content.res.Configuration) {
         super.onPictureInPictureModeChanged(small, config)
         pip = small
+        // Jendela kecil tetap terlihat, jadi polling tidak dijeda.
+        AppForeground.resumed = small || resumed
     }
 
     override fun onUserLeaveHint() {
@@ -86,6 +91,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         resumed = false
+        if (!pip) AppForeground.resumed = false
         super.onPause()
     }
 
@@ -278,7 +284,7 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, resum
                 if (seen == null) live.remove(id) else live[id] = seen
             }
             live.keys.toList().filterNot { it in chats }.forEach { live.remove(it) }
-            kotlinx.coroutines.delay(4000)
+            kotlinx.coroutines.delay(8000)
         }
     }
     fun press(id: String, title: String, label: String) {
@@ -498,8 +504,9 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Account
                         }
                     }
                     items(rows) { message ->
-                        Row(Modifier.animateItem().fillMaxWidth(), horizontalArrangement =
-                            if (message.user) Arrangement.End else Arrangement.Start) {
+                        val clipboard = LocalClipboardManager.current
+                        Column(Modifier.animateItem().fillMaxWidth(),
+                            horizontalAlignment = if (message.user) Alignment.End else Alignment.Start) {
                             if (message.user) {
                                 Surface(Modifier.widthIn(max = 294.dp), shape = RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp),
                                     color = colors.primaryContainer) {
@@ -507,6 +514,10 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Account
                                 }
                             } else {
                                 SelectionContainer { Text(message.text) }
+                            }
+                            TextButton({ clipboard.setText(AnnotatedString(message.text)) },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                                Text("Salin", style = type.labelSmall)
                             }
                         }
                     }
