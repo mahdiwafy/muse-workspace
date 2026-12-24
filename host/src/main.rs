@@ -1,20 +1,12 @@
-//! Program tray yang memegang sesi Muse dan melayani web serta Android.
+//! Program tray Windows yang memegang sesi Muse dan melayani web serta Android.
 #![windows_subsystem = "windows"]
 
-mod agents;
-mod api;
-mod assets;
-mod dpapi;
-mod engine;
-mod groups;
-mod muse;
-mod net;
-mod relay;
-mod view;
-
-use api::{App, PORT};
-use engine::Engine;
-use muse::MuseEngine;
+use muse_workspace::{
+    api::{self, App, PORT},
+    engine::Engine,
+    muse::MuseEngine,
+    net,
+};
 use std::{error::Error, fs, os::windows::process::CommandExt, path::PathBuf, sync::Arc, time::Duration};
 use tauri::{
     menu::{Menu, MenuItem},
@@ -23,7 +15,6 @@ use tauri::{
 };
 
 type Server = Arc<App<MuseEngine>>;
-
 fn data_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
     match std::env::var_os("MUSE_WORKSPACE_DIR") {
         Some(dir) => Ok(dir.into()),
@@ -31,30 +22,7 @@ fn data_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
     }
 }
 
-/// Notifikasi Windows; mengkliknya membuka web di browser bawaan.
-// shortcut: lewat PowerShell, sekitar setengah detik per notifikasi; pakai pustaka WinRT bila perlu lebih cepat
-fn toast(title: &str, body: &str, hash: &str) {
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let result = std::process::Command::new("powershell.exe")
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
-            include_str!("toast.ps1"),
-        ])
-        .env("MW_TITLE", title.replace('\0', ""))
-        .env("MW_BODY", body.replace('\0', ""))
-        .env("MW_URL", format!("http://localhost:{PORT}/#{hash}"))
-        .creation_flags(CREATE_NO_WINDOW)
-        .spawn();
-    if let Err(e) = result {
-        eprintln!("notifikasi gagal: {e}");
-    }
-}
-
-/// Membuka panel akun di jendela utama aplikasi, menyatu dengan halaman Muse.
+/// Membuka web dengan kode sekali pakai, agar browser di laptop langsung terhubung.
 fn open_web(app: &AppHandle, tab: &str) {
     let server = app.state::<Server>();
     let code = server.new_code();

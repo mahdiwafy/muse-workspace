@@ -63,7 +63,7 @@ fn problem(detail: &str) -> String {
 
 /// Alamat API harus HTTPS, kecuali yang berjalan di laptop ini, misalnya Ollama.
 pub fn valid_url(url: &str) -> bool {
-    let Ok(url) = tauri::Url::parse(url) else { return false };
+    let Ok(url) = url::Url::parse(url) else { return false };
     let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1"));
     (url.scheme() == "https" || (url.scheme() == "http" && local)) && url.host_str().is_some()
 }
@@ -87,7 +87,10 @@ async fn api(agent: &Agent, text: &str) -> Result<String, String> {
     }
     config += &format!("data-raw = {}\n", quoted(&body.to_string()));
 
+    #[cfg(windows)]
     let curl = format!("{}\\System32\\curl.exe", std::env::var("SystemRoot").unwrap_or("C:\\Windows".into()));
+    #[cfg(not(windows))]
+    let curl = "curl".to_string();
     let args = ["--silent", "--show-error", "--proto", "=http,https", "--config", "-"];
     let out = run(&curl, &args, None, &config, API_LIMIT).await?;
     let reply: Value =
@@ -106,12 +109,17 @@ async fn cli(name: &str, args: &[&str], model: &str, dir: &Path, text: &str) -> 
     }
     // Dijalankan di folder kosong, jadi tidak ada proyek yang ikut terbaca.
     std::fs::create_dir_all(dir).map_err(|e| problem(&e.to_string()))?;
-    match run(&format!("{name}.exe"), &args, Some(dir), text, CLI_LIMIT).await {
-        Err(e) if e == "agen_tidak_ada" => {
-            run(&format!("{name}.cmd"), &args, Some(dir), text, CLI_LIMIT).await
-        }
-        result => result,
+    #[cfg(windows)]
+    {
+        return match run(&format!("{name}.exe"), &args, Some(dir), text, CLI_LIMIT).await {
+            Err(e) if e == "agen_tidak_ada" => {
+                run(&format!("{name}.cmd"), &args, Some(dir), text, CLI_LIMIT).await
+            }
+            result => result,
+        };
     }
+    #[cfg(not(windows))]
+    run(name, &args, Some(dir), text, CLI_LIMIT).await
 }
 
 async fn run(
@@ -121,9 +129,13 @@ async fn run(
     input: &str,
     limit: Duration,
 ) -> Result<String, String> {
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let mut command = Command::new(program);
-    command.args(args).creation_flags(CREATE_NO_WINDOW).kill_on_drop(true);
+    command.args(args).kill_on_drop(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000);
+    }
     command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     // Claude Code menolak berjalan bila mengira dirinya berada di dalam Claude Code lain.
     for (name, _) in

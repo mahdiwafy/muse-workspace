@@ -67,6 +67,11 @@ function museViewer({ root, canvas, keys, status, type, dprCap }, notice, onEnd)
           if (!note.networkActivity) toast('Buka Muse Network dari menu navigasi Muse.');
         }
         if (note.popup) toast('Muse membuka jendela baru di laptop. Selesaikan di sana.');
+        if (note.clipboard) {
+          navigator.clipboard?.writeText(note.clipboard)
+            .then(() => toast('Teks tersalin ke clipboard perangkat ini.'))
+            .catch(() => toast('Teks disalin di Muse, tetapi clipboard perangkat ini menolak.'));
+        }
         if (note.editing !== undefined && matchMedia('(pointer: coarse)').matches) {
           if (note.editing) keys.focus();
           else if (document.activeElement === keys) keys.blur();

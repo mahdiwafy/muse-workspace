@@ -4,6 +4,8 @@ Semua perubahan penting Muse Workspace dicatat di sini. Susunannya mengikuti [Ke
 
 ## Belum dirilis
 
+- Host server Linux terpusat: `muse-workspace-server` (Chromium headless per akun lewat CDP, maks 2 profil aktif), peran admin per perangkat menggantikan batas "hanya di laptop", restore `.mwb` dari file di server dengan pratinjau hitungan, clipboard dua arah, wireproxy Linux terpin checksum. Build Windows kini memakai `--features desktop`.
+
 ## Android 0.1.0-beta12-custom - 2026-12-24
 
 - Fork tidak resmi (custom-ringan): pesan Smart Group kini dikirim lewat obrolan sampingan persisten berjudul nama grup di akun ketua, bukan obrolan utama. Pengiriman ditolak bila tempatnya tidak terbukti obrolan sampingan.

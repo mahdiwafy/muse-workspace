@@ -19,13 +19,35 @@ use tokio::{
 /// Kode galat yang dikenal web.
 pub type NetError = &'static str;
 
+#[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// Di Windows menyembunyikan jendela konsol; di Linux tidak ada yang perlu dilakukan.
+fn quiet(command: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}
 /// Selama itu hasil pemeriksaan negara dipercaya.
 const TRUST: Duration = Duration::from_secs(45);
 const TRACE: &str = "https://www.cloudflare.com/cdn-cgi/trace";
+#[cfg(windows)]
 const WIREPROXY_URL: &str =
     "https://github.com/pufferffish/wireproxy/releases/download/v1.1.3/wireproxy_windows_amd64.tar.gz";
+#[cfg(windows)]
 const WIREPROXY_SHA256: &str = "bce041ea9fe0f8a3351301dcbe29cdf6a523bb25cf9c62f17ebb5699a8051d0f";
+#[cfg(not(windows))]
+const WIREPROXY_URL: &str =
+    "https://github.com/pufferffish/wireproxy/releases/download/v1.1.3/wireproxy_linux_amd64.tar.gz";
+#[cfg(not(windows))]
+const WIREPROXY_SHA256: &str = "e88c1d090740373fc606c1bafd81d9a5eadc642cce5667616e20e9d7a444f51c";
+#[cfg(windows)]
+const WIREPROXY_BIN: &str = "wireproxy.exe";
+#[cfg(not(windows))]
+const WIREPROXY_BIN: &str = "wireproxy";
 
 #[derive(Clone, PartialEq)]
 pub enum Route {
@@ -126,7 +148,7 @@ impl WireGuard {
 
 /// `socks5://` atau `http://` dengan host dan port. WebView2 tidak bisa mengirim kata sandi proxy.
 pub fn valid_proxy(url: &str) -> bool {
-    let Ok(u) = tauri::Url::parse(url) else { return false };
+    let Ok(u) = url::Url::parse(url) else { return false };
     matches!(u.scheme(), "socks5" | "http")
         && u.host_str().is_some_and(|h| !h.is_empty())
         && u.port().is_some()
@@ -135,6 +157,17 @@ pub fn valid_proxy(url: &str) -> bool {
         && matches!(u.path(), "" | "/")
         && u.query().is_none()
         && u.fragment().is_none()
+}
+
+/// Argumen Chromium (server) agar seluruh lalu lintasnya lewat proxy. Tanpa tanda kutip
+/// tambahan: argumen diteruskan apa adanya ke proses, bukan lewat shell.
+pub fn chromium_proxy_args(proxy: &str) -> Vec<String> {
+    vec![
+        format!("--proxy-server={}", proxy.trim_end_matches('/')),
+        "--force-webrtc-ip-handling-policy=disable_non_proxied_udp".into(),
+        "--disable-quic".into(),
+        "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1".into(),
+    ]
 }
 
 /// Argumen WebView2 agar seluruh lalu lintasnya lewat proxy, termasuk pencarian nama dan WebRTC.
@@ -178,11 +211,7 @@ impl Tunnel {
         if let Some(pid) =
             fs::read_to_string(tunnel.pid_file()).ok().and_then(|t| t.trim().parse::<u32>().ok())
         {
-            use std::os::windows::process::CommandExt;
-            let _ = std::process::Command::new("taskkill")
-                .args(["/F", "/IM", "wireproxy.exe", "/FI", &format!("PID eq {pid}")])
-                .creation_flags(CREATE_NO_WINDOW)
-                .output();
+            kill_leftover(pid);
             let _ = fs::remove_file(tunnel.pid_file());
         }
         tunnel
@@ -193,7 +222,7 @@ impl Tunnel {
     }
 
     fn program(&self) -> PathBuf {
-        self.dir.join("wireproxy.exe")
+        self.dir.join(WIREPROXY_BIN)
     }
 
     pub fn installed(&self) -> bool {
@@ -214,14 +243,16 @@ impl Tunnel {
             let _ = fs::remove_file(&archive);
             return Err("checksum_berbeda");
         }
-        let done = Command::new(system("tar.exe"))
-            .args(["-xzf", "wireproxy.tar.gz", "wireproxy.exe"])
-            .current_dir(&self.dir)
-            .creation_flags(CREATE_NO_WINDOW)
-            .status()
-            .await;
+        let mut tar = Command::new(system("tar"));
+        tar.args(["-xzf", "wireproxy.tar.gz", WIREPROXY_BIN]).current_dir(&self.dir);
+        let done = quiet(&mut tar).status().await;
+        #[cfg(not(windows))]
+        if done.as_ref().is_ok_and(|s| s.success()) {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(self.program(), fs::Permissions::from_mode(0o700));
+        }
         let _ = fs::remove_file(&archive);
-        if done.is_ok_and(|s| s.success()) && self.installed() {
+        if done.as_ref().is_ok_and(|s| s.success()) && self.installed() {
             Ok(())
         } else {
             Err(FAILED)
@@ -294,17 +325,16 @@ impl Tunnel {
         let port = TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map_err(|_| FAILED)?.port();
         let file = self.dir.join(format!("{}.conf", self.name));
         fs::write(&file, config.config(port)).map_err(|_| FAILED)?;
-        let mut child = Command::new(self.program())
+        let mut command = Command::new(self.program());
+        command
             .arg("-c")
             .arg(&file)
             .env("MW_WG_KEY", &config.private_key)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW)
-            .kill_on_drop(true)
-            .spawn()
-            .map_err(|_| FAILED)?;
+            .kill_on_drop(true);
+        let mut child = quiet(&mut command).spawn().map_err(|_| FAILED)?;
         if let Some(pid) = child.id() {
             let _ = fs::write(self.pid_file(), pid.to_string());
         }
@@ -335,11 +365,40 @@ async fn stop(state: &mut State, pid_file: &Path) {
 }
 
 fn system(name: &str) -> PathBuf {
-    PathBuf::from(std::env::var("SystemRoot").unwrap_or("C:\\Windows".into())).join("System32").join(name)
+    #[cfg(windows)]
+    {
+        PathBuf::from(std::env::var("SystemRoot").unwrap_or("C:\\Windows".into()))
+            .join("System32")
+            .join(format!("{name}.exe"))
+    }
+    #[cfg(not(windows))]
+    {
+        PathBuf::from(name)
+    }
+}
+
+/// Mematikan wireproxy sisa proses sebelumnya, hanya bila PID itu benar wireproxy.
+fn kill_leftover(pid: u32) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let _ = std::process::Command::new("taskkill")
+            .args(["/F", "/IM", "wireproxy.exe", "/FI", &format!("PID eq {pid}")])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+    }
+    #[cfg(not(windows))]
+    {
+        // PID bisa dipakai ulang proses lain; cocokkan nama programnya dulu.
+        let exe = fs::read_link(format!("/proc/{pid}/exe")).unwrap_or_default();
+        if exe.file_name().is_some_and(|n| n == WIREPROXY_BIN) {
+            let _ = std::process::Command::new("kill").args(["-TERM", &pid.to_string()]).output();
+        }
+    }
 }
 
 async fn curl(args: &[&str], seconds: u64) -> Option<String> {
-    let mut command = Command::new(system("curl.exe"));
+    let mut command = Command::new(system("curl"));
     command.args(["--silent", "--show-error", "--max-time", &seconds.to_string()]).args(args);
     // Pengaturan proxy milik pengguna tidak boleh ikut campur.
     for name in [
@@ -354,7 +413,7 @@ async fn curl(args: &[&str], seconds: u64) -> Option<String> {
     ] {
         command.env_remove(name);
     }
-    command.creation_flags(CREATE_NO_WINDOW).stdin(Stdio::null()).kill_on_drop(true);
+    quiet(&mut command).stdin(Stdio::null()).kill_on_drop(true);
     let out = timeout(Duration::from_secs(seconds + 5), command.output()).await.ok()?.ok()?;
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }

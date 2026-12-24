@@ -2,7 +2,7 @@
 rem Menjalankan muse-workspace dengan data login di folder .data
 cd /d "%~dp0"
 if not exist "target\debug\muse-workspace.exe" (
-  echo Program belum dibangun. Jalankan dulu: cargo build
+  echo Program belum dibangun. Jalankan dulu: cargo build -p muse-workspace --features desktop
   pause
   exit /b 1
 )

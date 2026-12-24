@@ -39,7 +39,23 @@ use std::{
 };
 
 pub const PORT: u16 = 7878;
-const LOCAL_HOSTS: [&str; 2] = ["localhost:7878", "127.0.0.1:7878"];
+
+/// Cara host ini dijalankan. Di laptop Windows browser lokal adalah admin dan jendela Muse
+/// ditampilkan langsung; di server tidak ada layar, jadi admin adalah peran perangkat dan
+/// semua klien memakai screencast.
+#[derive(Clone, Default)]
+pub struct Config {
+    pub port: u16,
+    pub server: bool,
+    /// File `.mwb` yang sudah diletakkan di server untuk dipulihkan dari antarmuka.
+    pub restore_file: Option<PathBuf>,
+}
+
+impl Config {
+    pub fn server(port: u16, restore_file: Option<PathBuf>) -> Self {
+        Self { port, server: true, restore_file }
+    }
+}
 const COOKIE: &str = "mw";
 const CSP: &str = "default-src 'self'; connect-src 'self' https://raw.githubusercontent.com/ncholis/muse-workspace/main/produk.json https://api.github.com/repos/ncholis/muse-workspace/releases/latest; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
@@ -108,9 +124,11 @@ impl From<BackupError> for Failure {
 
 pub struct App<E> {
     pub engine: E,
+    pub config: Config,
     pub(crate) data: Mutex<Data>,
     path: PathBuf,
-    pairing: Mutex<Option<Pairing>>,
+    /// Kode pairing dan apakah perangkat barunya menjadi admin.
+    pairing: Mutex<Option<(Pairing, bool)>>,
     /// Nama `.ts.net` laptop ini, bila Tailscale aktif.
     remote_host: Mutex<Option<String>>,
     locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
@@ -132,6 +150,10 @@ pub struct App<E> {
 
 impl<E: Engine> App<E> {
     pub fn load(path: PathBuf, engine: E) -> Result<Arc<Self>, StoreError> {
+        Self::load_with_config(path, engine, Config { port: PORT, ..Default::default() })
+    }
+
+    pub fn load_with_config(path: PathBuf, engine: E, config: Config) -> Result<Arc<Self>, StoreError> {
         let mut data = store::load(&path)?;
         for group in &mut data.groups {
             groups::close_unfinished(group, "terputus");
@@ -139,6 +161,7 @@ impl<E: Engine> App<E> {
         prune_group_chats(&mut data);
         Ok(Arc::new(Self {
             engine,
+            config,
             data: Mutex::new(data),
             path,
             pairing: Mutex::default(),
@@ -157,9 +180,13 @@ impl<E: Engine> App<E> {
 
     /// Kode baru menggantikan kode sebelumnya.
     pub fn new_code(&self) -> String {
+        self.new_code_for(false)
+    }
+
+    pub fn new_code_for(&self, admin: bool) -> String {
         let pairing = Pairing::new(now_ms());
         let code = pairing.code().to_string();
-        *self.pairing.lock().unwrap() = Some(pairing);
+        *self.pairing.lock().unwrap() = Some((pairing, admin));
         code
     }
 
@@ -398,25 +425,41 @@ pub fn router<E: Engine>(app: Arc<App<E>>) -> Router {
         .route("/devices/{id}", delete(remove_device))
         .route("/backup", post(make_backup))
         .route("/restore", post(restore).layer(DefaultBodyLimit::max(32 * 1024 * 1024)))
+        .route("/restore/preview", post(restore_preview).layer(DefaultBodyLimit::max(32 * 1024 * 1024)))
+        .route("/restore/server", post(restore_server))
+        .route("/restore/server/preview", post(restore_server_preview))
         .fallback(|| async { Failure::not_found() })
         .layer(middleware::from_fn_with_state(app.clone(), require_device::<E>))
         .route("/pair", post(pair));
     Router::new()
+        .route("/healthz", get(healthz))
         .nest("/api", api)
         .fallback(page)
         .layer(middleware::from_fn_with_state(app.clone(), guard::<E>))
         .with_state(app)
 }
 
+/// Permintaan datang langsung dari mesin host (bukan lewat `tailscale serve`).
 #[derive(Clone, Copy)]
-struct IsLocal(bool);
+struct Direct(bool);
+
+/// Peran pemanggil: `admin` untuk endpoint sensitif, `direct` untuk jendela asli di laptop.
+#[derive(Clone, Copy, Default)]
+struct Access {
+    admin: bool,
+    direct: bool,
+}
+
+async fn healthz<E: Engine>(State(app): Shared<E>) -> Json<Value> {
+    Json(json!({ "ok": true, "version": env!("CARGO_PKG_VERSION"), "server": app.config.server }))
+}
 
 /// Menolak `Host` dan `Origin` asing, sehingga situs lain tidak dapat memakai API ini.
 /// Hasilnya menyatakan apakah permintaan datang langsung dari laptop.
-fn origin_check(request: &Request, remote_host: Option<&str>) -> Option<bool> {
+fn origin_check(request: &Request, remote_host: Option<&str>, port: u16) -> Option<bool> {
     let text = |name| request.headers().get(name).and_then(|v| v.to_str().ok());
     let host = text(header::HOST)?.to_ascii_lowercase();
-    let local = LOCAL_HOSTS.contains(&host.as_str());
+    let local = host == format!("localhost:{port}") || host == format!("127.0.0.1:{port}");
     if !local && remote_host != Some(host.as_str()) {
         return None;
     }
@@ -434,10 +477,10 @@ fn origin_check(request: &Request, remote_host: Option<&str>) -> Option<bool> {
 
 async fn guard<E: Engine>(State(app): Shared<E>, mut request: Request, next: Next) -> Response {
     let remote = app.remote_host.lock().unwrap().clone();
-    let Some(direct) = origin_check(&request, remote.as_deref()) else {
+    let Some(direct) = origin_check(&request, remote.as_deref(), app.config.port) else {
         return Failure::new(StatusCode::FORBIDDEN, "asal_ditolak").into_response();
     };
-    request.extensions_mut().insert(IsLocal(direct));
+    request.extensions_mut().insert(Direct(direct));
     let mut response = next.run(request).await;
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_SECURITY_POLICY, CSP.parse().expect("CSP tetap"));
@@ -453,15 +496,29 @@ async fn require_device<E: Engine>(State(app): Shared<E>, mut request: Request, 
     let Some(device) = device else {
         return Failure::new(StatusCode::UNAUTHORIZED, "belum_terhubung").into_response();
     };
-    let local = request.extensions().get::<IsLocal>().is_some_and(|l| l.0);
-    // Agen menjalankan program dan memegang kunci API, dan pemindaian membaca folder laptop.
+    let direct = request.extensions().get::<Direct>().is_some_and(|l| l.0);
+    // Di laptop, browser lokal adalah admin. Di server, admin adalah peran perangkat;
+    // loopback saja tidak cukup, karena `tailscale serve` juga datang dari loopback.
+    let admin = device.admin || (direct && !app.config.server);
     let path = request.uri().path();
-    let sensitive =
-        matches!(path, "/pairing" | "/backup" | "/restore" | "/agents" | "/skills/scan" | "/network");
+    let sensitive = matches!(
+        path,
+        "/pairing"
+            | "/backup"
+            | "/restore"
+            | "/restore/preview"
+            | "/restore/server"
+            | "/restore/server/preview"
+            | "/agents"
+            | "/skills/scan"
+            | "/network"
+    );
     let account_vpn = path.starts_with("/accounts/") && path.contains("/network");
-    if (sensitive || account_vpn || path.starts_with("/agents/") || path.starts_with("/network/")) && !local {
-        return Failure::new(StatusCode::FORBIDDEN, "hanya_di_laptop").into_response();
+    // Agen menjalankan program dan memegang kunci API, dan pemindaian membaca folder host.
+    if (sensitive || account_vpn || path.starts_with("/agents/") || path.starts_with("/network/")) && !admin {
+        return Failure::new(StatusCode::FORBIDDEN, "hanya_admin").into_response();
     }
+    request.extensions_mut().insert(Access { admin, direct: direct && !app.config.server });
     request.extensions_mut().insert(device);
     next.run(request).await
 }
@@ -496,11 +553,22 @@ struct PairBody {
 
 async fn pair<E: Engine>(State(app): Shared<E>, Json(body): Json<PairBody>) -> Outcome<Response> {
     let name = required(&body.name, 60)?;
-    let ok = app.pairing.lock().unwrap().as_mut().is_some_and(|p| p.redeem(&body.code, now_ms()));
-    if !ok {
+    let granted = {
+        let mut pairing = app.pairing.lock().unwrap();
+        match pairing.as_mut() {
+            Some((code, admin)) => {
+                let admin = *admin;
+                code.redeem(&body.code, now_ms()).then_some(admin)
+            }
+            None => None,
+        }
+    };
+    let Some(granted) = granted else {
         return Err(Failure::new(StatusCode::FORBIDDEN, "kode_salah"));
-    }
-    let (token, device) = auth::issue(&name, now_ms());
+    };
+    let (token, mut device) = auth::issue(&name, now_ms());
+    // Perangkat pertama di server menjadi admin, agar ada yang bisa menghubungkan sisanya.
+    device.admin = granted || (app.config.server && !app.has_devices());
     app.update(|d| {
         d.devices.push(device);
         Ok(())
@@ -512,13 +580,13 @@ async fn pair<E: Engine>(State(app): Shared<E>, Json(body): Json<PairBody>) -> O
 async fn state<E: Engine>(
     State(app): Shared<E>,
     device: axum::Extension<Device>,
-    local: axum::Extension<IsLocal>,
+    access: axum::Extension<Access>,
 ) -> Json<Value> {
     let data = app.data.lock().unwrap();
     let devices: Vec<_> = data
         .devices
         .iter()
-        .map(|d| json!({ "id": d.id, "name": d.name, "created_at_ms": d.created_at_ms, "current": d.id == device.id }))
+        .map(|d| json!({ "id": d.id, "name": d.name, "created_at_ms": d.created_at_ms, "admin": d.admin, "current": d.id == device.id }))
         .collect();
     let groups: Vec<_> = data
         .groups
@@ -538,7 +606,9 @@ async fn state<E: Engine>(
         "account_networks": data.account_networks.iter()
             .map(|(id, n)| (id.clone(), json!({ "kind": n.kind, "country": n.country })))
             .collect::<serde_json::Map<_, _>>(),
-        "mute": data.mute, "auto_approve": data.auto_approve, "local": local.0.0, "version": env!("CARGO_PKG_VERSION"),
+        "mute": data.mute, "auto_approve": data.auto_approve, "local": access.direct, "admin": access.admin, "server": app.config.server,
+        "restore_pending": app.config.restore_file.as_ref().is_some_and(|f| f.is_file()),
+        "version": env!("CARGO_PKG_VERSION"),
     }))
 }
 
@@ -569,9 +639,15 @@ async fn mark_read<E: Engine>(
     done()
 }
 
-async fn pairing<E: Engine>(State(app): Shared<E>) -> Outcome {
+#[derive(Deserialize, Default)]
+struct PairingBody {
+    #[serde(default)]
+    admin: bool,
+}
+
+async fn pairing<E: Engine>(State(app): Shared<E>, body: Option<Json<PairingBody>>) -> Outcome {
     let host = app.remote_host.lock().unwrap().clone();
-    let code = app.new_code();
+    let code = app.new_code_for(body.is_some_and(|Json(b)| b.admin));
     let url = host.map(|h| format!("https://{h}/#code={code}"));
     let qr = url
         .as_ref()
@@ -662,9 +738,7 @@ fn bool_query<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> 
     match String::deserialize(d)?.as_str() {
         "true" | "1" => Ok(true),
         "false" | "0" => Ok(false),
-        other => Err(serde::de::Error::custom(format!(
-            "provided string was not `true` or `false`: {other}"
-        ))),
+        other => Err(serde::de::Error::custom(format!("provided string was not `true` or `false`: {other}"))),
     }
 }
 
@@ -1014,7 +1088,7 @@ async fn open_invite<E: Engine>(
 }
 
 /// Hanya tautan undangan resmi yang boleh dibuka.
-fn invite_url(link: &str) -> Outcome<tauri::Url> {
+fn invite_url(link: &str) -> Outcome<url::Url> {
     let token = link.strip_prefix("https://muse.ai/peer/accept#").unwrap_or_default();
     if token.is_empty()
         || token.len() > 4096
@@ -1022,7 +1096,7 @@ fn invite_url(link: &str) -> Outcome<tauri::Url> {
     {
         return Err(Failure::bad("undangan_tidak_sah"));
     }
-    tauri::Url::parse(link).map_err(|_| Failure::bad("undangan_tidak_sah"))
+    url::Url::parse(link).map_err(|_| Failure::bad("undangan_tidak_sah"))
 }
 
 #[derive(Deserialize)]
@@ -1075,7 +1149,15 @@ async fn connect_peer<E: Engine>(
     Ok(Json(json!({ "name": found["name"], "detail": found["detail"], "connected": found["connected"] })))
 }
 
-async fn login<E: Engine>(State(app): Shared<E>, Path(id): Path<String>) -> Outcome {
+async fn login<E: Engine>(
+    State(app): Shared<E>,
+    Path(id): Path<String>,
+    access: axum::Extension<Access>,
+) -> Outcome {
+    // Di server halaman login disiarkan ke klien, jadi hanya admin yang boleh memulainya.
+    if app.config.server && !access.admin {
+        return Err(Failure::new(StatusCode::FORBIDDEN, "hanya_admin"));
+    }
     app.account(&id)?;
     app.engine.show_login(&id).await?;
     done()
@@ -1176,10 +1258,10 @@ struct LayoutBody {
 /// Panel tertanam memberi tahu tata letak jendela utama agar halaman akun tidak menutupi dialog/tab lain.
 async fn ui_layout<E: Engine>(
     State(app): Shared<E>,
-    local: axum::Extension<IsLocal>,
+    access: axum::Extension<Access>,
     Json(body): Json<LayoutBody>,
 ) -> Outcome {
-    if !local.0 .0 {
+    if !access.direct {
         return Err(Failure::new(StatusCode::FORBIDDEN, "hanya_di_laptop"));
     }
     app.engine.set_layout(body.covered, body.folded);
@@ -1190,10 +1272,10 @@ async fn ui_layout<E: Engine>(
 async fn show_window<E: Engine>(
     State(app): Shared<E>,
     Path(id): Path<String>,
-    local: axum::Extension<IsLocal>,
+    access: axum::Extension<Access>,
     Json(body): Json<ShowBody>,
 ) -> Outcome {
-    if !local.0 .0 {
+    if !access.direct {
         return Err(Failure::new(StatusCode::FORBIDDEN, "hanya_di_laptop"));
     }
     app.account(&id)?;
@@ -1217,7 +1299,7 @@ async fn view<E: Engine>(
     Path(id): Path<String>,
     Query(query): Query<ViewQuery>,
     device: axum::Extension<Device>,
-    local: axum::Extension<IsLocal>,
+    access: axum::Extension<Access>,
     upgrade: WebSocketUpgrade,
 ) -> Outcome<Response> {
     app.account(&id)?;
@@ -1229,10 +1311,10 @@ async fn view<E: Engine>(
     }
     let device = device.id.clone();
     let size = 256 * 1024;
-    let local = local.0 .0;
+    let admin = access.admin;
     Ok(upgrade
         .max_message_size(size)
-        .on_upgrade(move |socket| stream(app, id, query.group, device, local, socket)))
+        .on_upgrade(move |socket| stream(app, id, query.group, device, admin, socket)))
 }
 
 /// Gambar dikirim sebagai pesan biner, sisanya JSON.
@@ -1241,10 +1323,10 @@ async fn stream<E: Engine>(
     id: String,
     group: Option<String>,
     device: String,
-    local: bool,
+    admin: bool,
     mut socket: WebSocket,
 ) {
-    let end = match app.note_login(&id, app.engine.view(&id, group.as_deref(), local).await) {
+    let end = match app.note_login(&id, app.engine.view(&id, group.as_deref(), admin).await) {
         Ok(mut page) => relay(&app, &device, &mut page, &mut socket).await,
         Err(failure) => failure.1,
     };
@@ -1274,6 +1356,7 @@ async fn relay<E: Engine>(app: &App<E>, device: &str, page: &mut E::View, socket
                     Event::Popup => Message::text(json!({ "popup": true }).to_string()),
                     Event::Link(url) => Message::text(json!({ "link": url }).to_string()),
                     Event::Editing(on) => Message::text(json!({ "editing": on }).to_string()),
+                    Event::Clipboard(text) => Message::text(json!({ "clipboard": text }).to_string()),
                     Event::NetworkActivity(found) => Message::text(json!({ "networkActivity": found }).to_string()),
                     Event::End(reason) => return reason.into(),
                 };
@@ -1380,11 +1463,11 @@ struct Settings {
 
 async fn edit_settings<E: Engine>(
     State(app): Shared<E>,
-    local: axum::Extension<IsLocal>,
+    access: axum::Extension<Access>,
     Json(body): Json<Settings>,
 ) -> Outcome {
-    // Melonggarkan persetujuan hanya boleh dari laptop, bukan dari perangkat jarak jauh.
-    if body.auto_approve == Some(true) && !local.0 .0 {
+    // Melonggarkan persetujuan hanya boleh oleh admin (di laptop: langsung dari mesin host).
+    if body.auto_approve == Some(true) && !access.admin {
         return Err(Failure::new(StatusCode::FORBIDDEN, "hanya_dari_laptop"));
     }
     app.update(|d| {
@@ -1920,13 +2003,60 @@ async fn blocking<T: Send + 'static>(
 #[derive(Deserialize)]
 struct RestoreBody {
     passphrase: String,
+    #[serde(default)]
     file: String,
+}
+
+fn preview(file: &Backup) -> Value {
+    json!({
+        "accounts": file.accounts.len(),
+        "sessions": file.accounts.iter().filter(|a| file.cookies.get(&a.id).is_some_and(|c| !c.is_empty())).count(),
+        "skills": file.skills.len(),
+        "prompts": file.prompts.len(),
+        "aliases": file.accounts.iter().map(|a| a.alias.clone()).collect::<Vec<_>>(),
+    })
+}
+
+async fn open_backup(bytes: Vec<u8>, passphrase: String) -> Outcome<Backup> {
+    blocking(move || backup::open(&bytes, &passphrase)).await
+}
+
+/// Pratinjau isi backup tanpa mengubah apa pun, agar pemilik memeriksa dulu sebelum commit.
+async fn restore_preview<E: Engine>(State(_app): Shared<E>, Json(body): Json<RestoreBody>) -> Outcome {
+    let bytes = STANDARD.decode(&body.file).map_err(|_| Failure::bad("bukan_backup"))?;
+    let file = open_backup(bytes, body.passphrase).await?;
+    Ok(Json(preview(&file)))
+}
+
+fn server_restore_bytes<E: Engine>(app: &App<E>) -> Outcome<Vec<u8>> {
+    let path = app.config.restore_file.as_ref().ok_or_else(Failure::not_found)?;
+    std::fs::read(path).map_err(|_| Failure::not_found())
+}
+
+async fn restore_server_preview<E: Engine>(State(app): Shared<E>, Json(body): Json<RestoreBody>) -> Outcome {
+    let file = open_backup(server_restore_bytes(&app)?, body.passphrase).await?;
+    Ok(Json(preview(&file)))
+}
+
+/// Memulihkan file `.mwb` yang sudah diletakkan di server. Kata sandi hanya dimasukkan
+/// pemilik di antarmuka ini; file dihapus setelah berhasil agar tidak tertinggal.
+async fn restore_server<E: Engine>(State(app): Shared<E>, Json(body): Json<RestoreBody>) -> Outcome {
+    let file = open_backup(server_restore_bytes(&app)?, body.passphrase).await?;
+    let out = commit_restore(&app, file).await?;
+    if let Some(path) = &app.config.restore_file {
+        let _ = std::fs::remove_file(path);
+    }
+    Ok(out)
 }
 
 /// Menambahkan akun dengan ID baru; akun yang sudah ada tidak disentuh.
 async fn restore<E: Engine>(State(app): Shared<E>, Json(body): Json<RestoreBody>) -> Outcome {
     let bytes = STANDARD.decode(&body.file).map_err(|_| Failure::bad("bukan_backup"))?;
-    let file = blocking(move || backup::open(&bytes, &body.passphrase)).await?;
+    let file = open_backup(bytes, body.passphrase).await?;
+    commit_restore(&app, file).await
+}
+
+async fn commit_restore<E: Engine>(app: &Arc<App<E>>, file: Backup) -> Outcome {
     let mut sessions = Vec::new();
     let mut accounts = file.accounts;
     for account in &mut accounts {
@@ -1937,6 +2067,7 @@ async fn restore<E: Engine>(State(app): Shared<E>, Json(body): Json<RestoreBody>
         }
     }
     let count = accounts.len();
+    let (skills, prompts) = (file.skills.len(), file.prompts.len());
     app.update(|d| {
         d.accounts.extend(accounts);
         for mut skill in file.skills {
@@ -1957,7 +2088,7 @@ async fn restore<E: Engine>(State(app): Shared<E>, Json(body): Json<RestoreBody>
     for (id, cookies) in sessions {
         restored += usize::from(app.engine.set_cookies(&id, cookies).await.is_ok());
     }
-    Ok(Json(json!({ "accounts": count, "sessions": restored })))
+    Ok(Json(json!({ "accounts": count, "sessions": restored, "skills": skills, "prompts": prompts })))
 }
 
 async fn page(request: Request) -> Response {

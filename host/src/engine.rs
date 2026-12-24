@@ -77,7 +77,7 @@ pub trait Engine: Send + Sync + 'static {
         &self,
         id: &str,
         group: Option<&str>,
-        local: bool,
+        admin: bool,
     ) -> impl Future<Output = Reply<Self::View>> + Send;
     /// Menampilkan jendela akun asli di laptop (mode lokal, tanpa screencast).
     fn show_window(&self, id: &str, group: Option<&str>) -> impl Future<Output = Reply<()>> + Send;
@@ -178,7 +178,7 @@ pub trait Engine: Send + Sync + 'static {
         text: &str,
         files: &serde_json::Value,
     ) -> impl Future<Output = Reply<()>> + Send;
-    fn open_invite(&self, id: &str, url: tauri::Url) -> impl Future<Output = Reply<()>> + Send;
+    fn open_invite(&self, id: &str, url: url::Url) -> impl Future<Output = Reply<()>> + Send;
     /// Satu langkah sambung Muse Network di jendela tersembunyi: `{do: link | read | accept | pending | confirm}`.
     fn connect(
         &self,

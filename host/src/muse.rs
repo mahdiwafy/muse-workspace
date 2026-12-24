@@ -56,7 +56,7 @@ const ALLOWED: [&str; 7] = [
     "appleid.apple.com",
 ];
 
-fn allowed(url: &Url) -> bool {
+fn allowed(url: &url::Url) -> bool {
     let Some(host) = url.host_str() else { return url.as_str() == "about:blank" };
     url.scheme() == "https"
         && ALLOWED.iter().any(|d| host == *d || host.strip_suffix(d).is_some_and(|h| h.ends_with('.')))
@@ -1760,7 +1760,7 @@ impl Engine for MuseEngine {
         act(&lease.win, include_str!("scripts/submit.js")).await
     }
 
-    async fn open_invite(&self, id: &str, url: Url) -> Result<(), EngineError> {
+    async fn open_invite(&self, id: &str, url: url::Url) -> Result<(), EngineError> {
         let lease = self.lease(id).await?;
         let moving = lease.window.moving.clone();
         let _moving = moving.lock().await;

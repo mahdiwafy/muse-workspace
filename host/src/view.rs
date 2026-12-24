@@ -1,16 +1,22 @@
 //! Siaran halaman Muse lewat DevTools Protocol, dan masukan pengguna ke halaman itu.
 
+#[cfg(windows)]
 use crate::{engine::EngineError, muse::eval};
+#[cfg(windows)]
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde::Deserialize;
 use serde_json::{json, Value};
+#[cfg(windows)]
 use std::time::Duration;
+#[cfg(windows)]
 use tauri::Webview;
+#[cfg(windows)]
 use tokio::{
     sync::{broadcast, mpsc, watch},
     task::JoinHandle,
     time::Instant,
 };
+#[cfg(windows)]
 use webview2_com::{
     take_pwstr, CallDevToolsProtocolMethodCompletedHandler, CoTaskMemPWSTR,
     DevToolsProtocolEventReceivedEventHandler,
@@ -26,6 +32,8 @@ pub enum Event {
     Link(String),
     /// Kursor sedang berada di kotak isian.
     Editing(bool),
+    /// Teks yang disalin di halaman, untuk clipboard perangkat penonton.
+    Clipboard(String),
     NetworkActivity(bool),
     End(&'static str),
 }
@@ -57,7 +65,7 @@ pub enum Input {
 }
 
 impl Input {
-    fn commands(self) -> Vec<(&'static str, Value)> {
+    pub(crate) fn commands(self) -> Vec<(&'static str, Value)> {
         match self {
             Self::NetworkActivity => vec![],
             Self::Size { w, h, dpr } => {
@@ -105,12 +113,14 @@ impl Input {
     }
 }
 
+#[cfg(windows)]
 #[derive(Debug, Clone)]
 pub struct Frame {
     session: i64,
     jpeg: Vec<u8>,
 }
 
+#[cfg(windows)]
 fn parse_frame(json: &str) -> Option<Frame> {
     let event: Value = serde_json::from_str(json).ok()?;
     Some(Frame {
@@ -119,12 +129,14 @@ fn parse_frame(json: &str) -> Option<Frame> {
     })
 }
 
+#[cfg(windows)]
 /// Saluran milik satu jendela akun, hidup selama jendelanya hidup.
 pub struct Screen {
     frames: watch::Receiver<Option<Frame>>,
     pub notes: broadcast::Sender<Event>,
 }
 
+#[cfg(windows)]
 impl Screen {
     pub fn new(win: &Webview, notes: broadcast::Sender<Event>) -> tauri::Result<Self> {
         let (tx, frames) = watch::channel(None);
@@ -162,6 +174,7 @@ impl Screen {
     }
 }
 
+#[cfg(windows)]
 fn call(win: &Webview, method: &'static str, params: &Value) {
     let params = params.to_string();
     let _ = win.with_webview(move |webview| {
@@ -185,12 +198,14 @@ fn call(win: &Webview, method: &'static str, params: &Value) {
     });
 }
 
+#[cfg(windows)]
 /// Keadaan halaman: apakah layar login tampil, dan apakah kursor ada di kotak isian.
 const PROBE: &str = r#"(window.__mwFastUntil = Date.now() + 4000, JSON.stringify({
   login: Boolean(document.querySelector('[data-testid="native-auth-access-pane"], input[type="password"]')),
   editing: Boolean(document.activeElement?.matches('input, textarea, [contenteditable="true"], [role="textbox"]')),
 }))"#;
 
+#[cfg(windows)]
 /// Jendela Muse aslinya lebar, dengan panel status di samping obrolan. Setelah halaman dipersempit untuk siaran,
 /// panel itu menutupi obrolan, dan Muse tidak selalu menutupnya sendiri.
 async fn uncover(win: Webview, on_muse: fn(&Webview) -> bool) {
@@ -210,11 +225,14 @@ async fn uncover(win: Webview, on_muse: fn(&Webview) -> bool) {
     }
 }
 
+#[cfg(windows)]
 /// Jeda antargambar, agar animasi halaman tidak menghabiskan kuota data.
 const FRAME_GAP: Duration = Duration::from_millis(60);
+#[cfg(windows)]
 /// Penonton di laptop yang sama tidak membayar kuota data, jadi gambarnya penuh dan cepat.
 const FRAME_GAP_LOCAL: Duration = Duration::from_millis(100);
 
+#[cfg(windows)]
 /// Satu penonton. `lease` menjaga jendela tetap terbuka selama disiarkan.
 pub struct LiveView<L> {
     win: Webview,
@@ -234,6 +252,7 @@ pub struct LiveView<L> {
     _lease: L,
 }
 
+#[cfg(windows)]
 impl<L: Send + 'static> LiveView<L> {
     pub fn start(
         win: Webview,
@@ -307,6 +326,7 @@ impl<L: Send + 'static> LiveView<L> {
     }
 }
 
+#[cfg(windows)]
 impl<L: Send + 'static> View for LiveView<L> {
     async fn next(&mut self) -> Event {
         loop {
@@ -388,6 +408,7 @@ impl<L: Send + 'static> View for LiveView<L> {
     }
 }
 
+#[cfg(windows)]
 impl<L> Drop for LiveView<L> {
     fn drop(&mut self) {
         for task in [self.uncover.take(), self.activity.take()].into_iter().flatten() {
@@ -446,6 +467,7 @@ mod tests {
         assert!(parse(r#"{"method":"Network.getAllCookies"}"#).is_err());
     }
 
+    #[cfg(windows)]
     #[test]
     fn frame_is_decoded() {
         let frame = parse_frame(r#"{"data":"/9j/","sessionId":3,"metadata":{}}"#).unwrap();

@@ -258,7 +258,7 @@ impl Engine for Fake {
         };
         Ok(serde_json::json!({ "link": "https://muse.ai/peer/accept#abc", "name": name, "detail": "izin" }))
     }
-    async fn open_invite(&self, id: &str, _: tauri::Url) -> Result<(), EngineError> {
+    async fn open_invite(&self, id: &str, _: url::Url) -> Result<(), EngineError> {
         self.show_login(id).await
     }
     async fn show_pip(&self, id: &str) -> Result<(), EngineError> {
@@ -617,7 +617,10 @@ async fn backup_round_trip_adds_accounts() {
 
     let right = json!({ "passphrase": "kata sandi panjang", "file": file });
     let reply = c.post("/api/restore", right).await;
-    assert_eq!((reply.status, reply.json()), (StatusCode::OK, json!({ "accounts": 1, "sessions": 1 })));
+    assert_eq!(
+        (reply.status, reply.json()),
+        (StatusCode::OK, json!({ "accounts": 1, "sessions": 1, "skills": 0, "prompts": 0 }))
+    );
     let accounts = c.get("/api/state").await.json()["accounts"].clone();
     assert_eq!(accounts.as_array().unwrap().len(), 2);
     let set = c.app.engine.cookies_set.lock().unwrap();
@@ -1409,4 +1412,59 @@ async fn legacy_group_chats_are_untrusted_and_pruned() {
     assert_eq!(c.app.data.lock().unwrap().group_chats[&key].title, "working");
     assert_eq!(c.call("DELETE", &format!("/api/groups/{group_id}"), None).await.status, 200);
     assert!(c.app.data.lock().unwrap().group_chats.is_empty());
+}
+
+#[tokio::test]
+async fn server_first_device_is_admin_and_others_are_not() {
+    let dir = tempfile::tempdir().unwrap();
+    let app =
+        App::load_with_config(dir.path().join("data.json"), Fake::default(), Config::server(8092, None))
+            .unwrap();
+    app.set_remote_host(Some(REMOTE.into()));
+    let mut admin = Client { app: app.clone(), cookie: String::new(), _dir: tempfile::tempdir().unwrap() };
+    // Jaga folder data tetap hidup selama tes.
+    std::mem::forget(dir);
+    let code = app.new_code_for(true);
+    let reply = admin
+        .raw(admin.request("POST", "/api/pair", REMOTE, Some(json!({ "code": code, "name": "Laptop" }))))
+        .await;
+    assert_eq!(reply.status, StatusCode::OK);
+    admin.cookie = reply.headers[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap().into();
+    let state = admin.raw(admin.request("GET", "/api/state", REMOTE, None)).await.json();
+    assert_eq!(
+        (&state["admin"], &state["server"], &state["local"]),
+        (&json!(true), &json!(true), &json!(false))
+    );
+    // Admin di server boleh pairing/backup dari jarak jauh (Tailscale).
+    let pairing = admin.raw(admin.request("POST", "/api/pairing", REMOTE, Some(json!({})))).await;
+    assert_eq!(pairing.status, StatusCode::OK);
+    let code = pairing.json()["code"].as_str().unwrap().to_string();
+    let mut phone = Client { app: app.clone(), cookie: String::new(), _dir: tempfile::tempdir().unwrap() };
+    let reply = phone
+        .raw(phone.request("POST", "/api/pair", REMOTE, Some(json!({ "code": code, "name": "HP" }))))
+        .await;
+    phone.cookie = reply.headers[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap().into();
+    let state = phone.raw(phone.request("GET", "/api/state", REMOTE, None)).await.json();
+    assert_eq!(state["admin"], json!(false));
+    for path in ["/api/pairing", "/api/backup", "/api/restore", "/api/network/test"] {
+        let reply = phone.raw(phone.request("POST", path, REMOTE, Some(json!({})))).await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN, "{path}");
+    }
+}
+
+#[tokio::test]
+async fn restore_preview_counts_without_committing() {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    let c = Client::new().await;
+    let id = c.add("Kerja").await;
+    c.post(&format!("/api/accounts/{id}/refresh"), json!({})).await;
+    let file = c.post("/api/backup", json!({ "passphrase": "kata sandi panjang" })).await;
+    let body = json!({ "passphrase": "kata sandi panjang", "file": STANDARD.encode(&file.bytes) });
+    let preview = c.post("/api/restore/preview", body).await;
+    assert_eq!(preview.status, StatusCode::OK);
+    assert_eq!(
+        preview.json(),
+        json!({ "accounts": 1, "sessions": 1, "skills": 0, "prompts": 0, "aliases": ["Kerja"] })
+    );
+    assert_eq!(c.get("/api/state").await.json()["accounts"].as_array().unwrap().len(), 1);
 }

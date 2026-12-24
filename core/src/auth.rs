@@ -47,8 +47,13 @@ impl Pairing {
 /// Token polos hanya dikembalikan di sini; yang disimpan hanya hash-nya.
 pub fn issue(name: &str, now_ms: i64) -> (String, Device) {
     let token = hex(&random::<32>());
-    let device =
-        Device { id: new_id(), name: name.to_string(), token_hash: hash(&token), created_at_ms: now_ms };
+    let device = Device {
+        id: new_id(),
+        name: name.to_string(),
+        token_hash: hash(&token),
+        created_at_ms: now_ms,
+        admin: false,
+    };
     (token, device)
 }
 

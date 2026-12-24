@@ -196,7 +196,7 @@ git clone https://github.com/ncholis/muse-workspace.git
 Set-Location muse-workspace
 rustup toolchain install stable-x86_64-pc-windows-gnu
 rustup override set stable-x86_64-pc-windows-gnu
-cargo build --locked
+cargo build --locked -p muse-workspace --features desktop
 .\mulai.cmd
 ```
 
@@ -290,6 +290,35 @@ Langkah ini khusus untuk membuka sesi laptop melalui browser HP. Jika Anda memak
 
 Pemilihan lampiran dan login layanan lain tetap dilakukan di laptop. Akses HP lewat Tailscale sudah diuji pada perangkat sungguhan.
 
+## Host server Linux (branch custom-ringan)
+
+Satu host di server rumah, semua perangkat jadi klien lewat browser: login akun
+dilakukan sekali di server, tidak login ulang per perangkat. Binary
+`muse-workspace-server` menjalankan Chromium headless per akun (profil di folder
+data, maks 2 profil aktif) dan melayani web UI yang sama di loopback.
+
+```bash
+cargo build --release --locked -p muse-workspace --features server --bin muse-workspace-server
+MW_DATA_DIR=~/.local/share/muse-workspace-server MW_PORT=8092 \
+  ./target/release/muse-workspace-server
+tailscale serve --bg --https=443 http://127.0.0.1:8092
+```
+
+- Bind hanya `127.0.0.1`; akses dari perangkat lain lewat Tailscale Serve
+  (HTTPS tailnet), jangan expose ke LAN/internet publik.
+- Perangkat pertama yang pairing menjadi **admin**; kode pairing pertama ada di
+  `<data>/pairing-code.txt` (0600). Perangkat lain dihubungkan dari
+  **Pengaturan → Hubungkan perangkat**; centang admin hanya bila perlu.
+  Backup, restore, pairing, VPN, dan login akun hanya untuk admin.
+- Restore: taruh berkas `.mwb` sebagai `<data>/restore.mwb` (0600), lalu
+  **Pengaturan → Pulihkan file di server** menampilkan pratinjau hitungan
+  akun/sesi/skill/prompt sebelum commit; berkas terhapus setelah restore
+  berhasil. Buat backup baru dengan kata sandi baru sesudahnya.
+- Kunci segel data ada di `<data>/seal.key` (0600); jaga folder data seperti
+  folder `.data` di Windows.
+- Contoh unit systemd user dengan batas memori/CPU ada di
+  `deploy/muse-workspace-server.service`.
+
 ## Backup dan privasi
 
 - **Simpan sesi.** Di laptop, pilih **Pengaturan → Buat backup**. Gunakan kata sandi minimal 12 karakter. Simpan kata sandi dan berkas `.mwb` secara terpisah.
@@ -303,7 +332,7 @@ Untuk versi kode sumber, klik kanan ikon di dekat jam Windows dan pilih **Keluar
 
 ```powershell
 git pull --ff-only
-cargo build --locked
+cargo build --locked -p muse-workspace --features desktop
 .\mulai.cmd
 ```
 

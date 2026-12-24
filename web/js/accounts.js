@@ -303,7 +303,7 @@ async function refreshMany(accounts) {
 
 async function login(id) {
   await api('POST', `/accounts/${id}/login`);
-  toast('Muse terbuka di jendela utama.');
+  toast(state.server ? 'Halaman login dibuka di server. Buka tampilan asli akun ini untuk login.' : 'Jendela Muse terbuka di laptop.');
   if (waitingLogin.has(id) || state.accounts.find((a) => a.id === id)?.logged_in) return;
   waitingLogin.add(id);
   renderAccounts();
@@ -372,11 +372,11 @@ function editAccount(a) {
     title: a.alias, ok: 'Simpan',
     body: [...alias.nodes, ...tags.nodes, h('div', { className: 'row' },
       h('button', { type: 'button', textContent: 'Perbarui kuota', onclick: close(() => refresh(a.id)) }),
-      h('button', { type: 'button', textContent: a.logged_in ? 'Buka di laptop' : 'Login di laptop', onclick: close(() => login(a.id)) }),
-      state.local ? h('button', { type: 'button', textContent: 'Buka undangan Muse', onclick: close(() => openMuseInvite(a)) }) : null,
+      h('button', { type: 'button', textContent: a.logged_in ? 'Buka akun' : 'Login akun', onclick: close(() => login(a.id)) }),
+      (state.local || state.admin) ? h('button', { type: 'button', textContent: 'Buka undangan Muse', onclick: close(() => openMuseInvite(a)) }) : null,
       h('button', { type: 'button', textContent: 'Redeem kode', onclick: close(() => redeem(a)) }),
       h('button', { type: 'button', textContent: 'Ekspor obrolan', onclick: close(() => exportAccount(a)) }),
-      state.local ? h('button', { type: 'button', textContent: 'Atur VPN', onclick: () => { $('dialog').close(); editAccountVpn(a); } }) : '',
+      (state.local || state.admin) ? h('button', { type: 'button', textContent: 'Atur VPN', onclick: () => { $('dialog').close(); editAccountVpn(a); } }) : '',
       state.network.enabled || state.account_networks[a.id] ? h('button', { type: 'button', textContent: a.direct ? 'Pakai VPN' : 'Tanpa VPN', onclick: close(() => setDirect(a, !a.direct)) }) : '',
       h('button', { type: 'button', textContent: a.pinned ? 'Lepas pin' : 'Pin di atas', onclick: close(async () => put(await api('PATCH', `/accounts/${a.id}`, { pinned: !a.pinned }))) }),
       h('button', { type: 'button', className: 'danger', textContent: 'Hapus', onclick: () => { $('dialog').close(); removeAccount(a); } }))],

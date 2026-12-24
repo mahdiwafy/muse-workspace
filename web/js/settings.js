@@ -1,9 +1,11 @@
 // --- Pengaturan ---
 
 function renderSettings() {
-  $('add-device').hidden = !state.local;
-  $('local-only').hidden = !state.local;
-  $('remote-note').hidden = state.local;
+  const admin = state.local || state.admin;
+  $('add-device').hidden = !admin;
+  $('local-only').hidden = !admin;
+  $('remote-note').hidden = admin;
+  $('restore-server').hidden = !state.restore_pending;
   $('notify').checked = !state.mute;
   $('auto-approve').checked = state.auto_approve;
   $('auto-approve').disabled = !state.local && !state.auto_approve;
@@ -299,8 +301,17 @@ function removeDevice(d) {
     },
   });
 }
-$('add-device').onclick = guard(async () => {
-  const { code, url, qr } = await api('POST', '/pairing');
+$('add-device').onclick = () => {
+  const admin = h('input', { type: 'checkbox' });
+  ask({
+    title: 'Hubungkan perangkat', ok: 'Buat kode',
+    body: [h('p', { textContent: 'Kode berlaku 10 menit untuk satu perangkat.' }),
+      h('label', { className: 'check' }, admin, ' Jadikan admin (boleh pairing, backup, VPN, dan login akun)')],
+    submit: () => pairDevice(admin.checked),
+  });
+};
+async function pairDevice(admin) {
+  const { code, url, qr } = await api('POST', '/pairing', { admin });
   const box = $('pairing');
   box.hidden = false;
   const typed = h('strong', { textContent: `${code.slice(0, 4)}-${code.slice(4)}` });
@@ -334,22 +345,41 @@ $('backup').onclick = () => {
     },
   });
 };
-$('restore').onclick = () => {
-  const file = field('File backup', { type: 'file', required: true, accept: '.mwb' });
+function restoreDialog({ title, needFile, previewPath, commitPath, doneText }) {
+  const file = needFile ? field('File backup', { type: 'file', required: true, accept: '.mwb' }) : null;
   const pass = field('Kata sandi backup', { type: 'password', required: true, autocomplete: 'off' });
+  const note = h('p', { textContent: 'Akun dari backup ditambahkan sebagai akun baru. Akun yang sudah ada tidak berubah. Isi backup diperiksa dulu sebelum dipulihkan.' });
+  let checked = null;
   ask({
-    title: 'Pulihkan backup', ok: 'Pulihkan',
-    body: [h('p', { textContent: 'Akun dari backup ditambahkan sebagai akun baru. Akun yang sudah ada tidak berubah.' }), ...file.nodes, ...pass.nodes],
+    title, ok: 'Periksa isi backup',
+    body: [note, ...(file ? file.nodes : []), ...pass.nodes],
     submit: async () => {
-      const data = await new Promise((resolve, reject) => {
+      const data = file ? await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result.split(',')[1] ?? '');
         reader.onerror = () => reject(reader.error);
         reader.readAsDataURL(file.input.files[0]);
-      });
-      const { accounts, sessions } = await api('POST', '/restore', { passphrase: pass.input.value, file: data });
+      }) : '';
+      if (!checked) {
+        const info = await api('POST', previewPath, { passphrase: pass.input.value, file: data });
+        checked = { passphrase: pass.input.value, file: data };
+        note.textContent = `Isi backup: ${info.accounts} akun (${info.aliases.join(', ')}), ${info.sessions} sesi login, ${info.skills} skill, ${info.prompts} prompt. Tekan Pulihkan sekarang untuk melanjutkan. Setelah selesai, buat backup baru dengan kata sandi baru.`;
+        $('dialog-ok').textContent = 'Pulihkan sekarang';
+        // Dialog tetap terbuka untuk konfirmasi; galat kosong dipakai sebagai penahan.
+        fail('');
+      }
+      const { accounts, sessions } = await api('POST', commitPath, checked);
       await load();
-      toast(`${accounts} akun dipulihkan, ${sessions} dengan sesi login.`);
+      toast(`${accounts} akun dipulihkan, ${sessions} dengan sesi login. ${doneText}`);
     },
   });
-};
+}
+$('restore').onclick = () => restoreDialog({
+  title: 'Pulihkan backup', needFile: true,
+  previewPath: '/restore/preview', commitPath: '/restore', doneText: '',
+});
+$('restore-server').onclick = () => restoreDialog({
+  title: 'Pulihkan file di server', needFile: false,
+  previewPath: '/restore/server/preview', commitPath: '/restore/server',
+  doneText: 'File backup di server sudah dihapus.',
+});

@@ -1,0 +1,22 @@
+[Unit]
+Description=Muse Workspace terpusat (host server headless)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/muse-workspace-server
+Environment=MW_DATA_DIR=%h/.local/share/muse-workspace-server
+Environment=MW_PORT=8092
+Environment=MW_CHROME=/usr/bin/google-chrome
+Restart=always
+RestartSec=3
+MemoryHigh=1536M
+MemoryMax=2G
+MemorySwapMax=768M
+CPUQuota=200%
+OOMScoreAdjust=500
+# Tanpa PrivateTmp/ProtectSystem/NoNewPrivileges: mount nosuid-nya merusak sandbox Chrome.
+
+[Install]
+WantedBy=default.target

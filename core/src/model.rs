@@ -76,6 +76,9 @@ pub struct Device {
     pub name: String,
     pub token_hash: String,
     pub created_at_ms: i64,
+    /// Perangkat admin: boleh pairing, backup/restore, VPN, dan agen. Di host Windows
+    /// browser lokal selalu admin; di server peran ini yang menggantikannya.
+    pub admin: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
